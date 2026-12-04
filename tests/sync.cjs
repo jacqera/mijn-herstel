@@ -30,6 +30,19 @@ const { chromium, devices } = require('playwright');
   try{
     await page.goto(base);
     await page.getByRole('link',{name:'Instellingen'}).click();
+    let logbookRequests=0;
+    page.on('request',request=>{if(request.url().includes('/rest/v1/herstel_entries'))logbookRequests++;});
+    await page.getByRole('button',{name:'Toegang voor meldingen activeren'}).click();
+    await page.getByText('Toegang actief.',{exact:false}).waitFor({timeout:18000});
+    activated=true;
+    await page.getByRole('link',{name:'Vandaag'}).click();
+    await page.getByRole('button',{name:'Open werkdag'}).click();
+    await page.getByRole('button',{name:'Nieuw werkblok'}).click();
+    await page.getByLabel('Wat pas je aan?').selectOption({label:'Een rustige werkplek'});
+    await page.getByRole('button',{name:'Werkblok opslaan'}).click();
+    await page.getByRole('link',{name:'Instellingen'}).click();
+    assert.equal(logbookRequests,0);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mijn-herstel-v1')).logbookSync),false);
     await page.getByRole('button',{name:'Synchronisatie inschakelen'}).click();
     try {await page.getByText('Gegevens gesynchroniseerd.').waitFor({timeout:18000});}
     catch(error){throw new Error('Activatie: '+await page.locator('#toast').textContent(),{cause:error});}
@@ -57,6 +70,7 @@ const { chromium, devices } = require('playwright');
       return response.json();
     });
     assert.equal(received.length,1);
+    assert.doesNotMatch(JSON.stringify(received),/werkplek|blocks|adjustment/);
     assert.deepEqual(received[0].payload.values,[1,1,1]);
     assert.equal('note' in received[0].payload,false);
     console.log('Geslaagd: browseractivatie, offline wachtrij, automatische synchronisatie en lokale notitie.');

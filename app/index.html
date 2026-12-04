@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f4f2ee">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://rzmlaaueoivfmkynycbj.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://rzmlaaueoivfmkynycbj.supabase.co; style-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
 <title>Mijn Herstel</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png">
@@ -22,4 +23,13 @@
 <a href="#instellingen"><span aria-hidden="true">≡</span>Instellingen</a>
 </div></nav>
 <div id="toast" role="status"></div>
+<dialog id="backup-dialog" aria-labelledby="backup-title">
+  <form method="dialog">
+    <h2 id="backup-title">Back-up openen</h2>
+    <p class="muted backup-password-help"></p>
+    <label class="field">Wachtwoordzin<input name="password" type="password" required autofocus maxlength="256"></label>
+    <label class="field">Wachtwoordzin herhalen<input name="confirmPassword" type="password" autocomplete="new-password" maxlength="256"></label>
+    <div class="row"><button value="cancel" formnovalidate>Annuleren</button><button class="primary" value="confirm">Verder</button></div>
+  </form>
+</dialog>
 </body></html>

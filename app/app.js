@@ -1,6 +1,8 @@
+import {encryptBackup,decryptBackup,isEncryptedBackup} from './backup.js';
+import {adjustments,cues,phases,levels,outcomes,cleanWork} from './work.js';
 import {questions,clarification,needsClarification,assess,overall,recoveryPlan} from './check.js';
 import {domains,colors,tones,signs,contexts,exercises} from './content.js';
-import {state,session,persist,add,connect,sync,api,clearAll,restoreEntries} from './data.js';
+import {state,session,persist,add,connect,logbookSyncEnabled,setLogbookSync,sync,api,clearAll,restoreEntries} from './data.js';
 import {vapid} from './config.js';
 
 const main=document.querySelector('main');
@@ -20,6 +22,8 @@ let activity=null;
 let toastTimer;
 let installPrompt;
 let route;
+let workId=null;
+let sharedAdjustments=[];
 let busy=false;
 let reminderDirty=false;
 const scheduleKey='mh-push-dirty';
@@ -46,7 +50,7 @@ function inform(message){
   toastTimer=setTimeout(()=>{toast.textContent='';},4200);
 }
 function updateStatus(){
-  status.textContent=!navigator.onLine?'Offline':!session?'Op dit toestel':state.pending.length?'Wacht op sync':'Synchronisatie aan';
+  status.textContent=!navigator.onLine?'Offline':!logbookSyncEnabled()?'Logboek lokaal':state.pending.length?'Wacht op sync':'Synchronisatie aan';
 }
 function synchronize(){
   updateStatus();
@@ -118,6 +122,7 @@ function homeCheck(){
   const conditions=last?.payload.contexts??[];
   const {level,leading}=overall(values,settings().rule);
   const suggestion=level===null?null:recoveryPlan(leading,level,conditions);
+  const workPlan=cleanWork(state.work).plan;
   return `${last?`<div class="last-result">${overallCard(values,last)}${suggestion?`<section class="card advice"><p class="eyebrow">${domains[leading]} · ${colors[level]}</p>
       <h2>${suggestion[0]}</h2><p>${suggestion[1]}</p><button class="primary" data-action="exercise" data-id="${suggestion[2]}">Open oefening</button></section>`:''}</div>`:''}<section class="today-hero">
     <p class="eyebrow">${headingDate.format(new Date())}</p>
@@ -129,6 +134,7 @@ function homeCheck(){
   </section>
   ${last?'':`<div class="today-grid"><section class="card overview-card"><div class="row spread"><h2>Laatste check</h2><small>Vandaag nog geen check</small></div>${overviewList(values)}</section></div>`}
   ${additionalSupport(values,conditions)}
+  <section class="card work-link"><div><h2>Privéwerkdag</h2><p class="muted">${workPlan&&dayType()===1&&level!==2?`Mijn plan: ${cues[workPlan.cue].toLowerCase()} → ${adjustments[workPlan.adjustment].toLowerCase()}.`:'Volg wat op een werkdag haalbaar blijft.'}</p></div><button data-action="open-work">Open werkdag</button></section>
   <section class="card day-card"><label class="field">Soort dag<select id="day-kind">${dayTypes.map((name,i)=>`<option value="${i}"${selected(i,dayType())}>${name}</option>`).join('')}</select></label></section>
   ${routine(level)}`;
 }
@@ -316,11 +322,11 @@ function notificationSettings(prefs){
   const blocked=supported&&Notification.permission==='denied';
   const notice=!supported?'Open de geïnstalleerde app of deze site in Chrome op Android om meldingen aan te zetten.':
     blocked?'Meldingen zijn geblokkeerd. Sta ze toe in de site-instellingen van Chrome en controleer ook de Android-meldingsinstellingen.':
-    !session?'Sla hieronder alvast je tijden op. Voor meldingen bij een gesloten app is eenmalige activering van synchronisatie nodig.':
+    !session?'Sla hieronder alvast je tijden op. Gebruik je eenmalige activatiecode om meldingen aan te zetten. Je logboek hoeft daarvoor niet te synchroniseren.':
     active?'Dit toestel is aangemeld voor herinneringen. Controleer de aflevering met een testmelding.':
     'Zet meldingen aan en geef Chrome toestemming. De melding kan ook verschijnen wanneer de app gesloten is.';
   return `<section class="card"><h2>Herinneringen</h2>
-  <div class="reminder-state"><strong>${active?'Meldingen ingesteld':'Meldingen staan uit'}</strong><p>${notice}</p>${!session?'<button type="button" data-action="sync">Synchronisatie voor meldingen activeren</button>':''}</div>
+  <div class="reminder-state"><strong>${active?'Meldingen ingesteld':'Meldingen staan uit'}</strong><p>${notice}</p>${!session?'<button type="button" data-action="activate-reminders">Toegang voor meldingen activeren</button>':''}</div>
   <form id="reminder-form">
   <div class="row"><label class="field">Van<input name="start" type="time" value="${esc(r.start)}" required></label>
   <label class="field">Tot<input name="end" type="time" value="${esc(r.end)}" required></label>
@@ -329,6 +335,80 @@ function notificationSettings(prefs){
   <div class="row section-space"><button type="submit" class="primary">${!session||!supported||blocked?'Schema lokaal opslaan':active?'Schema opslaan':'Meldingen inschakelen'}</button>
   ${active?'<button type="button" data-action="push-test">Testmelding</button><button type="button" data-action="snooze">30 min uitstellen</button><button type="button" data-action="pause">Tot morgen pauzeren</button><button type="button" data-action="push-off">Uitschakelen</button>':''}</div></form>
   ${r.pausedUntil>Date.now()?`<p>Gepauzeerd tot ${dateTime.format(new Date(r.pausedUntil))}. <button data-action="resume">Hervatten</button></p>`:''}</section>`;
+}
+function optionList(items,value,blank='Nog niet ingevuld'){
+  return `<option value="">${blank}</option>`+items.map((label,i)=>`<option value="${i}"${selected(i,value)}>${label}</option>`).join('');
+}
+function renderWork(){
+  const {blocks,plan}=cleanWork(state.work);
+  const block=blocks.find(b=>b.id===workId);
+  const helped=adjustments.map((_,i)=>i).filter(i=>blocks.some(b=>b.adjustment===i&&b.outcome===0));
+  const preview=helped.filter(i=>sharedAdjustments.includes(i));
+  return head('Privéwerkdag','Kijk wat haalbaar was en welke aanpassing hielp.')+`
+  <p class="muted">Je werkdaggegevens blijven in deze browser.</p>
+  <section class="card"><div class="row spread"><h2>Werkblokken</h2><button class="primary" data-action="new-block">Nieuw werkblok</button></div>
+  ${blocks.length?`<label class="field">Eerder werkblok<select id="work-block"><option value="">Kies een werkblok</option>
+    ${blocks.map((b,i)=>`<option value="${b.id}"${selected(b.id,workId)}>Werkblok ${blocks.length-i} · ${b.date}</option>`).join('')}</select></label>`:'<p class="muted">Begin vóór een werkblok. Vul later alleen aan wat je wilt onthouden.</p>'}
+  ${block||workId==='new'?`<form id="work-form"><label class="field">Startdatum<input name="date" type="date" required value="${block?.date??today()}"></label>
+    <label class="field">Wat pas je aan?<select name="adjustment" required>${optionList(adjustments,block?.adjustment,'Kies één aanpassing')}</select></label>
+    <div class="work-moments">${phases.map((phase,i)=>`<label class="field">${phase}<select name="phase-${i}">${optionList(levels,block?.levels[i])}</select></label>`).join('')}</div>
+    <label class="field">Wat was het effect van de aanpassing?<select name="outcome">${optionList(outcomes,block?.outcome)}</select></label>
+    <button class="primary">Werkblok opslaan</button>
+    ${block?'<button type="button" class="danger" data-action="delete-block">Werkblok wissen</button>':''}</form>`:''}</section>
+  <section class="card"><h2>Mijn als-dan-plan</h2><form id="work-plan">
+  <label class="field">Als ik dit vroege signaal merk<select name="cue" required>${optionList(cues,plan?.cue,'Kies een signaal')}</select></label>
+  <label class="field">Dan probeer ik<select name="adjustment" required>${optionList(adjustments,plan?.adjustment,'Kies een aanpassing')}</select></label>
+  <button>Plan opslaan</button>${plan?'<button type="button" data-action="delete-plan">Plan wissen</button>':''}</form></section>
+  <section class="card"><h2>Werkoverzicht om zelf te delen</h2><p>Vink aan welke praktische aanpassingen je wilt meenemen.</p>
+  ${helped.length?`<div class="row">${helped.map(i=>`<label class="tag"><input type="checkbox" data-share-adjustment="${i}"${checked(preview.includes(i))}> ${adjustments[i]}</label>`).join('')}</div>`:'<p class="muted">Zodra je een aanpassing als ‘Hielp’ hebt gemarkeerd, kun je die hier kiezen.</p>'}
+  ${preview.length?`<div class="work-preview"><h3>Voorbeeld van het bestand</h3><p>Aanpassingen die mij hielpen bij het werk</p>
+  <ul>${preview.map(i=>`<li>${adjustments[i]}</li>`).join('')}</ul></div><button data-action="export-work">Voorbeeld downloaden</button>`:''}</section>`;
+}
+function saveWork(work,message){
+  state.work=cleanWork(work);
+  persist();
+  render();
+  inform(message);
+}
+function getPassword(creating=false){
+  return new Promise(resolve=>{
+    const dialog=document.querySelector('#backup-dialog');
+    const form=dialog.querySelector('form');
+    form.reset();
+    dialog.querySelector('h2').textContent=creating?'Back-up versleutelen':'Back-up openen';
+    dialog.querySelector('.backup-password-help').textContent=creating?'Kies een wachtwoordzin van minstens 12 tekens en bewaar die apart.':'Voer de wachtwoordzin in waarmee je dit bestand hebt beveiligd.';
+    const password=form.elements.password;
+    password.minLength=creating?12:0;
+    password.autocomplete=creating?'new-password':'current-password';
+    const confirmField=form.elements.confirmPassword;
+    confirmField.closest('label').hidden=!creating;
+    confirmField.disabled=!creating;
+    confirmField.required=creating;
+    confirmField.setCustomValidity('');
+    dialog.returnValue='';
+    confirmField.oninput=()=>confirmField.setCustomValidity('');
+    password.oninput=()=>confirmField.setCustomValidity('');
+    form.onsubmit=event=>{
+      if(event.submitter?.value==='confirm'&&creating&&password.value!==confirmField.value){
+        event.preventDefault();
+        confirmField.setCustomValidity('De wachtwoordzinnen komen niet overeen.');
+        confirmField.reportValidity();
+      }
+    };
+    dialog.addEventListener('close',()=>{
+      const value=dialog.returnValue==='confirm'?password.value:null;
+      form.reset();
+      resolve(value);
+    },{once:true});
+    dialog.showModal();
+  });
+}
+async function activateAccount(){
+  if(session)return true;
+  const code=prompt('Voer je eenmalige activatiecode in.');
+  if(!code?.trim())return false;
+  await connect(code.trim());
+  return true;
 }
 function renderSettings(){
   const prefs=settings();
@@ -340,10 +420,10 @@ function renderSettings(){
   <section class="card"><h2>Weekindeling</h2><div class="row">${[1,2,3,4,5,6,0].map(i=>`<label class="tag"><input type="checkbox" data-work="${i}"${checked(prefs.work.includes(i))}> ${days[i]}</label>`).join('')}</div>
   <label class="tag section-space"><input id="recover" type="checkbox"${checked(prefs.recover)}> Vrije dag direct na werk als hersteldag</label></section>
   ${notificationSettings(prefs)}
-  <section class="card"><h2>Gegevens en privacy</h2><p>Checks, metingen en weekinstellingen blijven op dit toestel totdat je synchronisatie inschakelt. Notities en aangepaste signalen blijven lokaal. Deel geen namen of andere herkenbare gegevens.</p>
+  <section class="card"><h2>Gegevens en privacy</h2><p>Checks, metingen en weekinstellingen blijven op dit toestel totdat je synchronisatie inschakelt. Notities, aangepaste signalen en de privéwerkdag blijven lokaal. Deel geen namen of andere herkenbare gegevens.</p>
   <p class="muted">Supabase gebruikt een willekeurige gebruikers-ID en verwerkt technische gegevens zoals IP-adres, verzoeklogboeken en sessietokens. Bij meldingen worden ook een pushadres, tijdzone en schema verwerkt. Deze gegevens zijn gepseudonimiseerd.</p>
-  <div class="row"><button data-action="sync">${session?'Nu synchroniseren':'Synchronisatie inschakelen'}</button><button data-action="backup">JSON-back-up</button><button data-action="import">Back-up terugzetten</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div>
-  <p class="muted section-space">Bewaar je JSON-bestand privé. Het bevat ook notities en is nodig als je je browsergegevens wist of van toestel wisselt.</p>
+  <div class="row"><button data-action="sync">${logbookSyncEnabled()?'Nu synchroniseren':'Synchronisatie inschakelen'}</button>${logbookSyncEnabled()?'<button data-action="pause-sync">Synchronisatie stoppen</button>':''}<button data-action="backup">Versleutelde back-up</button><button data-action="import">Back-up terugzetten</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div>
+  <p class="muted section-space">Je versleutelde back-up bevat ook notities en privéwerkdagen. Bewaar de wachtwoordzin apart. Bestaande JSON-back-ups kun je nog terugzetten.</p>
   <button class="danger" data-action="delete">Mijn gegevens wissen</button></section>
   <section class="card"><h2>Over Mijn Herstel</h2><p>Een hulpmiddel om signalen te herkennen. Bespreek aanhoudende, verergerende of nieuwe klachten met je huisarts of behandelaar.</p>
   ${installPrompt?'<button data-action="install">App installeren</button>':'<p class="muted">Open de app in Chrome op Android. Kies in het menu ‘App installeren’ of ‘Toevoegen aan startscherm’.</p>'}</section>`;
@@ -358,7 +438,7 @@ function render(){
   const prefs=settings();
   if(prefs.theme==='auto') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme=prefs.theme;
-  const views={vandaag:renderToday,herstel:renderLibrary,inzicht:renderInsights,instellingen:renderSettings};
+  const views={vandaag:renderToday,herstel:renderLibrary,inzicht:renderInsights,instellingen:renderSettings,werkdag:renderWork};
   route=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'vandaag';
   main.innerHTML=views[route]();
   for(const link of document.querySelectorAll('nav a')){
@@ -447,7 +527,11 @@ async function setPush(patch,enable=false){
       try {sub=await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushKey()});}
       catch {throw new Error('Je browser kon het pushabonnement niet aanmaken. Controleer of meldingen voor deze site zijn toegestaan.');}
     }
-    const schedule={...next,tz:Intl.DateTimeFormat().resolvedOptions().timeZone,workdays:prefs.work,recover:prefs.recover,overrides:prefs.overrides};
+    const recent=new Date();
+    recent.setDate(recent.getDate()-1);
+    const cutoff=fmt(recent);
+    const overrides=Object.fromEntries(Object.entries(prefs.overrides).filter(([date])=>date>=cutoff));
+    const schedule={...next,tz:Intl.DateTimeFormat().resolvedOptions().timeZone,workdays:prefs.work,recover:prefs.recover,overrides};
     await api('/rest/v1/herstel_push?on_conflict=user_id,endpoint',{
       method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:{endpoint:sub.endpoint,subscription:sub.toJSON(),schedule}
     });
@@ -535,19 +619,52 @@ const actions={
   range(button){range=button.dataset.id;render();},
   pdf(){exportReport('pdf');},
   csv(){exportReport('csv');},
+  async 'activate-reminders'(){
+    if(!await activateAccount())return;
+    render();
+    inform('Toegang actief. Kies Meldingen inschakelen om het schema te activeren.');
+  },
   async sync(){
-    if(!session&&!confirm('Synchronisatie inschakelen? Opgeslagen checks en herstelmetingen worden naar jouw persoonlijke ruimte in Supabase gekopieerd. Notities blijven lokaal.'))return;
-    if(!session){
-      const code=prompt('Voer je eenmalige activatiecode voor synchronisatie in.');
-      if(!code?.trim())return;
-      await connect(code.trim());
+    if(!logbookSyncEnabled()){
+      if(!confirm('Synchronisatie inschakelen? Opgeslagen checks en herstelmetingen worden naar jouw persoonlijke ruimte in Supabase gekopieerd. Notities en werkdaggegevens blijven lokaal.'))return;
+      if(!await activateAccount())return;
+      setLogbookSync(true);
     }
     const result=await synchronize();
     render();
     inform(result?'Gegevens gesynchroniseerd.':'Synchronisatie wordt hervat zodra er verbinding is.');
   },
-  backup(){
-    download('mijn-herstel-backup.json','application/json',JSON.stringify({version:1,entries:state.entries,local:{signs:settings().signs,theme:settings().theme}},null,2));
+  'pause-sync'(){
+    setLogbookSync(false);
+    render();
+    inform('Synchronisatie gestopt. Gegevens die al online staan blijven daar bewaard.');
+  },
+  async backup(){
+    const password=await getPassword(true);
+    if(password===null)return;
+    const data={version:1,entries:state.entries,local:{signs:settings().signs,theme:settings().theme,work:cleanWork(state.work)}};
+    const encrypted=await encryptBackup(data,password);
+    download('mijn-herstel-backup.versleuteld.json','application/json',JSON.stringify(encrypted));
+  },
+  'open-work'(){navigate('werkdag');},
+  'new-block'(){workId='new';render();main.querySelector('#work-form select')?.focus();},
+  'delete-block'(){
+    if(!confirm('Dit werkblok definitief wissen?'))return;
+    const work=cleanWork(state.work);
+    work.blocks=work.blocks.filter(b=>b.id!==workId);
+    workId=null;
+    saveWork(work,'Werkblok gewist.');
+  },
+  'delete-plan'(){
+    const work=cleanWork(state.work);
+    work.plan=null;
+    saveWork(work,'Als-dan-plan gewist.');
+  },
+  'export-work'(){
+    const helped=new Set(cleanWork(state.work).blocks.filter(b=>b.outcome===0).map(b=>b.adjustment));
+    const selected=sharedAdjustments.filter(i=>helped.has(i));
+    if(!selected.length)return;
+    download('werkoverzicht.txt','text/plain;charset=utf-8','Aanpassingen die mij hielpen bij het werk\n\n'+selected.map(i=>'- '+adjustments[i]).join('\n')+'\n');
   },
   import(){document.querySelector('#backup-file').click();},
   async delete(){
@@ -559,6 +676,7 @@ const actions={
     localStorage.removeItem(scheduleKey);
     reminderDirty=false;
     draft=newDraft();
+    workId=null;sharedAdjustments=[];
     activity=null;render();inform('Gegevens gewist.');
   },
   async install(){await installPrompt?.prompt();installPrompt=null;render();},
@@ -620,23 +738,57 @@ main.addEventListener('change',async event=>{
       storeSettings({overrides:{...settings().overrides,[today()]:Number(input.value)}});
       reminderRefresh();
     }
+    if(input.id==='work-block'){workId=input.value;render();}
+    if(input.dataset.shareAdjustment!==undefined){
+      sharedAdjustments=[...main.querySelectorAll('[data-share-adjustment]:checked')].map(control=>Number(control.dataset.shareAdjustment));
+      render();
+      main.querySelector(`[data-share-adjustment="${input.dataset.shareAdjustment}"]`)?.focus({preventScroll:true});
+    }
     if(input.id==='backup-file'&&input.files[0]){
       const file=input.files[0];
       if(file.size>15*1024*1024)throw new Error('Dit back-upbestand is te groot.');
-      const data=JSON.parse(await file.text());
+      let data=JSON.parse(await file.text());
+      if(isEncryptedBackup(data)){
+        const password=await getPassword();
+        if(password===null){input.value='';return;}
+        data=await decryptBackup(data,password);
+      }
       const rows=validateBackup(data);
       if(!confirm('Registraties uit de back-up toevoegen op dit toestel? Bestaande registraties blijven behouden.'))return;
       restoreEntries(rows);
+      if(data.local?.work){
+        const current=cleanWork(state.work);
+        const incoming=cleanWork(data.local.work);
+        const known=new Set(current.blocks.map(b=>b.id));
+        state.work=cleanWork({blocks:[...current.blocks,...incoming.blocks.filter(b=>!known.has(b.id))],plan:current.plan??incoming.plan});
+      }
       if(['auto','light','dark'].includes(data.local?.theme))state.settings.theme=data.local.theme;
       if(Array.isArray(data.local?.signs)&&data.local.signs.length===3&&data.local.signs.every(group=>Array.isArray(group)&&group.length===3&&group.every(s=>typeof s==='string'&&s.length<=1200)))state.settings.signs=data.local.signs;
       persist();render();synchronize();inform('Back-up toegevoegd.');
     }
-  }catch(error){inform(error.message);}
+  }catch(error){if(input.id==='backup-file')input.value='';inform(error.message);}
 });
 main.addEventListener('submit',async event=>{
   event.preventDefault();
   try{
     const form=new FormData(event.target);
+    if(event.target.id==='work-form'){
+      const work=cleanWork(state.work);
+      const readChoice=name=>form.get(name)===''?null:Number(form.get(name));
+      const block={id:workId==='new'?crypto.randomUUID():workId,date:form.get('date'),
+        adjustment:readChoice('adjustment'),outcome:readChoice('outcome'),levels:phases.map((_,i)=>readChoice('phase-'+i))};
+      if(work.blocks.length>=5000&&workId==='new')throw new Error('Wis een ouder werkblok voordat je een nieuw blok toevoegt.');
+      workId=block.id;
+      const index=work.blocks.findIndex(b=>b.id===block.id);
+      if(index===-1)work.blocks.unshift(block);
+      else work.blocks[index]=block;
+      saveWork(work,'Werkblok op dit toestel opgeslagen.');
+    }
+    if(event.target.id==='work-plan'){
+      const work=cleanWork(state.work);
+      work.plan={cue:Number(form.get('cue')),adjustment:Number(form.get('adjustment'))};
+      saveWork(work,'Als-dan-plan op dit toestel opgeslagen.');
+    }
     if(event.target.id==='signals-form'){
       state.settings.signs=domains.map((_,i)=>colors.map((_,j)=>String(form.get(`sign-${i}-${j}`))));
       persist();render();inform('Signalen opgeslagen.');

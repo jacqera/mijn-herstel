@@ -22,7 +22,7 @@ Nederlandstalige, installeerbare PWA voor drie stoplichten, oefeningen en zelfob
 
 Supabase-project `mijn-herstel` gebruikt een eigen database in Frankfurt. De frontend bevat de publiceerbare sleutel. RLS beperkt registraties en pushabonnementen tot de ingelogde eigenaar. De activeringstabel en verzendlog zijn voor servergebruik. De Edge Function gebruikt een eenmalige, willekeurige code en creëert een synthetisch, niet-routeerbaar account met een willekeurig wachtwoord. Er wordt geen e-mail verstuurd. De persoonsgegevens bestaan uit gepseudonimiseerde registraties en technische metadata zoals IP-adres, sessiegegevens, tijdzone en pushadres. Een ingevulde notitie en JSON-bestand zijn privé en worden lokaal onversleuteld bewaard.
 
-Een code kan maar één keer worden gebruikt. De browsersessie blijft op dat toestel en wordt ververst zolang die geldig is. Bij verlies van browsergegevens kan een JSON-back-up lokaal worden geïmporteerd. De JSON-back-up herstelt geen oude cloudidentiteit. Voor een nieuw cloudaccount kan de beheerder een nieuwe activatiecode genereren. Activeer synchronisatie op de definitieve URL wanneer je die als vaste app wilt gebruiken. Gebruik het menu Gegevens en privacy om het gekoppelde Supabase-account en de bijbehorende tabellen via cascade te wissen. Platformlogboeken en providerback-ups volgen de bewaartermijnen van de provider.
+Een code kan maar één keer worden gebruikt. De browsersessie blijft op dat toestel en wordt ververst zolang die geldig is. Bij verlies van browsergegevens kan een versleutelde back-up lokaal worden geïmporteerd. Eerder gemaakte JSON-back-ups blijven importeerbaar. De versleutelde back-up herstelt geen oude cloudidentiteit. Voor een nieuw cloudaccount kan de beheerder een nieuwe activatiecode genereren. Activeer synchronisatie op de definitieve URL wanneer je die als vaste app wilt gebruiken. Gebruik het menu Gegevens en privacy om het gekoppelde Supabase-account en de bijbehorende tabellen via cascade te wissen. Platformlogboeken en providerback-ups volgen de bewaartermijnen van de provider.
 
 ## Web Push
 
@@ -48,3 +48,16 @@ De acties sluiten aan bij signalen herkennen, vroeg aanpassen, taken verdelen en
 
 - [Ergotherapie Nederland, stoplichtmethode](https://ergotherapie.nl/wp-content/uploads/2024/11/Module-5-Behandelen-en-begeleiden.pdf#page=16)
 - [Royal College of Occupational Therapists, managing energy](https://www.rcot.co.uk/learn-about-occupational-therapy/ot-advice/lift-up/energy)
+
+
+### Privéwerkdag en gegevensscheiding
+
+Op Vandaag opent **Privéwerkdag** een lokaal overzicht. Per werkblok zijn er vier optionele momenten: vóór, tijdens, later op de dag en de volgende ochtend. Je kunt één aanpassing registreren en een persoonlijk als-dan-plan bewaren. Het werkoverzicht bevat alleen de expliciet gekozen aanpassingen die als behulpzaam zijn gemarkeerd. Het toont een voorbeeld en downloadt een tekstbestand. Datums, scores, stoplichtkleuren, signalen en notities staan buiten dit bestand.
+
+Een Supabase-account voor herinneringen schakelt het synchroniseren van het logboek niet in. Bij bestaande accounts blijft de eerdere keuze geldig. Uitschakelen stopt nieuwe synchronisaties. Gegevens die eerder zijn gesynchroniseerd blijven op de server tot het account wordt gewist. Het verwerken van werkdaggegevens is lokaal, ook bij ingeschakelde logboeksynchronisatie.
+
+Nieuwe back-ups zijn lokaal versleuteld met AES-256-GCM. De sleutel is afgeleid uit de wachtwoordzin via PBKDF2-SHA-256 (600.000 iteraties), met willekeurige salt en IV per bestand. Houd de wachtwoordzin apart en kies een lange unieke zin. De back-up bevat geen account- of pushtokens. De versleuteling geldt voor het back-upbestand; het actieve logboek blijft op het toestel beschikbaar in browseropslag.
+
+### Eigen webadres
+
+De huidige GitHub Pages-site heeft nog geen eigen domein. Scheiding van andere sites op hetzelfde GitHub Pages-hostname vereist een eigen domein of subdomein. De overstap vereist een werkende versleutelde back-up vóór de domeinwijziging, een aangepaste CORS-origin in de Edge Functions en heractivering van push op het nieuwe webadres. Houd het oude adres beschikbaar tot lokale gegevens zijn overgezet. Verwijder daarna oude lokale browsergegevens pas na verificatie van de teruggezette back-up.

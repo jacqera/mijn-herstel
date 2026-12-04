@@ -88,3 +88,11 @@ html[data-theme=dark]{--result-frame:#858b7c}
 .exercise-steps{padding-inline-start:24px;margin:0 0 14px;text-align:start}
 .exercise-steps li+li{margin-top:9px}
 .overall-card .overview-list li{color:var(--zone-text)}
+.work-link{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.work-link h2,.work-link p{margin:0}
+.work-moments{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:4px 12px}
+.work-preview{padding:14px;border:2px solid var(--result-frame,#76796d);border-radius:12px;margin:12px 0}
+.work-preview ul{margin:0;padding-inline-start:22px}
+#backup-dialog{width:min(420px,calc(100% - 32px));border:2px solid var(--result-frame,#76796d);border-radius:18px;background:var(--paper);color:var(--text);padding:20px}
+#backup-dialog::backdrop{background:#161912a6}
+#backup-dialog .field[hidden]{display:none}

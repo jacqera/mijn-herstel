@@ -6,6 +6,7 @@ const read=(name,fallback)=> {
 };
 export let state=read(storageKey,{entries:[],settings:{},pending:[]});
 export let session=read('mh-session',null);
+export const logbookSyncEnabled=()=>Boolean(session&&state.logbookSync!==false);
 let syncing;
 let refreshing;
 let deleting=false;
@@ -40,10 +41,16 @@ export async function connect(code) {
   if (session) return;
   const auth=await request('/functions/v1/herstel-account',{method:'POST',body:{code}});
   if (!auth.access_token) throw new Error('Synchronisatie is nog niet beschikbaar.');
+  state.logbookSync=false;
+  persist();
   saveSession(auth);
 }
+export function setLogbookSync(enabled){
+  state.logbookSync=enabled;
+  persist();
+}
 async function access() {
-  if (!session) throw new Error('Schakel eerst synchronisatie in.');
+  if (!session) throw new Error('Activeer eerst je toegang met de activatiecode.');
   if (session.expires_at*1000>Date.now()+60000) return session.access_token;
   refreshing ??=request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:session.refresh_token}})
     .then(auth=>{saveSession(auth);return auth.access_token;}).finally(()=>{refreshing=null;});
@@ -53,9 +60,9 @@ export async function api(path,options={}) {
   return request(path,{...options,token:await access()});
 }
 export function sync() {
-  if (!session || !navigator.onLine || deleting) return Promise.resolve(false);
+  if (!logbookSyncEnabled() || !navigator.onLine || deleting) return Promise.resolve(false);
   syncing ??=(async()=>{
-    do {await runSync();} while(state.pending.length&&navigator.onLine&&!deleting);
+    do {await runSync();} while(state.pending.length&&navigator.onLine&&logbookSyncEnabled()&&!deleting);
     return true;
   })().finally(()=>{syncing=null;});
   return syncing;
@@ -67,12 +74,14 @@ async function runSync() {
     return {...entry,payload};
   });
   for(let offset=0;offset<items.length;offset+=100){
+    if(!logbookSyncEnabled())return;
     await api('/rest/v1/herstel_entries?on_conflict=user_id,id',{
       method:'POST',headers:{Prefer:'resolution=ignore-duplicates'},body:items.slice(offset,offset+100)
     });
   }
   const known=new Set(state.entries.map(entry=>entry.id));
   for(let offset=0;;offset+=500){
+    if(!logbookSyncEnabled())return;
     const rows=await api('/rest/v1/herstel_entries?select=id,created_at,kind,payload&order=created_at.desc,id.desc&limit=500&offset='+offset);
     for(const row of rows) if(!known.has(row.id)) {state.entries.push(row);known.add(row.id);}
     if(rows.length<500) break;
