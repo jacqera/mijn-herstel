@@ -23,6 +23,7 @@ let toastTimer;
 let installPrompt;
 let route;
 let workId=null;
+let workFollowup=false;
 let sharedAdjustments=[];
 let busy=false;
 let reminderDirty=false;
@@ -116,6 +117,16 @@ function additionalSupport(values,conditions){
     ${known.map(({name,level,suggestion:[title,text,id]})=>`<section class="check-row"><div class="row spread"><h3>${name}</h3>${colorChip(level)}</div>
       <p class="support-title">${title}</p><p class="muted">${text}</p><button data-action="exercise" data-id="${id}">Open oefening voor ${name.toLowerCase()}</button></section>`).join('')}</details>`;
 }
+function pendingWorkFollowup(){
+  const yesterday=new Date();
+  yesterday.setDate(yesterday.getDate()-1);
+  const all=cleanWork(state.work).blocks;
+  const blocks=all.filter(block=>block.date===fmt(yesterday)&&block.levels[3]===null);
+  if(!blocks.length)return '';
+  return `<section class="card"><h2>Hoe gaat het na gisteren?</h2>
+  <p class="muted">Als je wilt, vul je bij een werkblok in wat je de volgende ochtend merkt.</p>
+  <ul class="routine">${blocks.map(block=>`<li><span>Werkblok ${all.length-all.indexOf(block)}<br><small>${adjustments[block.adjustment]}</small></span><button data-action="follow-up-work" data-id="${block.id}">Aanvullen</button></li>`).join('')}</ul></section>`;
+}
 function homeCheck(){
   const last=lastCheck();
   const values=last?.payload.values??domains.map(()=>null);
@@ -134,6 +145,7 @@ function homeCheck(){
   </section>
   ${last?'':`<div class="today-grid"><section class="card overview-card"><div class="row spread"><h2>Laatste check</h2><small>Vandaag nog geen check</small></div>${overviewList(values)}</section></div>`}
   ${additionalSupport(values,conditions)}
+  ${pendingWorkFollowup()}
   <section class="card work-link"><div><h2>Privéwerkdag</h2><p class="muted">${workPlan&&dayType()===1&&level!==2?`Mijn plan: ${cues[workPlan.cue].toLowerCase()} → ${adjustments[workPlan.adjustment].toLowerCase()}.`:'Volg wat op een werkdag haalbaar blijft.'}</p></div><button data-action="open-work">Open werkdag</button></section>
   <section class="card day-card"><label class="field">Soort dag<select id="day-kind">${dayTypes.map((name,i)=>`<option value="${i}"${selected(i,dayType())}>${name}</option>`).join('')}</select></label></section>
   ${routine(level)}`;
@@ -339,9 +351,22 @@ function notificationSettings(prefs){
 function optionList(items,value,blank='Nog niet ingevuld'){
   return `<option value="">${blank}</option>`+items.map((label,i)=>`<option value="${i}"${selected(i,value)}>${label}</option>`).join('');
 }
+function workComparison({levels:recordedLevels}){
+  const before=recordedLevels[0];
+  const later=recordedLevels[3];
+  if(before===null||later===null)return '';
+  const difference=later-before;
+  const label=difference===0?'ongeveer dezelfde belasting':difference>0?'meer belasting':'minder belasting';
+  return `<p class="work-preview">De volgende ochtend noteerde je <strong>${label}</strong> dan vóór dit werkblok.</p>`;
+}
 function renderWork(){
   const {blocks,plan}=cleanWork(state.work);
   const block=blocks.find(b=>b.id===workId);
+  if(workFollowup&&block)return head('De volgende ochtend')+`
+    <section class="card"><p class="muted">Werkblok van ${block.date} · ${adjustments[block.adjustment]}</p>
+    ${block.levels[0]===null?'':`<p>Vóór het blok: <strong>${levels[block.levels[0]]}</strong></p>`}
+    <form id="morning-form"><label class="field">Hoe haalbaar voelt belasting nu?<select name="level" required>${optionList(levels,block.levels[3],'Kies hoe het nu voelt')}</select></label>
+    <div class="row"><button class="primary">Ochtendcheck opslaan</button><button type="button" data-action="cancel-work-follow-up">Terug</button></div></form></section>`;
   const helped=adjustments.map((_,i)=>i).filter(i=>blocks.some(b=>b.adjustment===i&&b.outcome===0));
   const preview=helped.filter(i=>sharedAdjustments.includes(i));
   return head('Privéwerkdag','Kijk wat haalbaar was en welke aanpassing hielp.')+`
@@ -353,6 +378,7 @@ function renderWork(){
     <label class="field">Wat pas je aan?<select name="adjustment" required>${optionList(adjustments,block?.adjustment,'Kies één aanpassing')}</select></label>
     <div class="work-moments">${phases.map((phase,i)=>`<label class="field">${phase}<select name="phase-${i}">${optionList(levels,block?.levels[i])}</select></label>`).join('')}</div>
     <label class="field">Wat was het effect van de aanpassing?<select name="outcome">${optionList(outcomes,block?.outcome)}</select></label>
+    ${block?workComparison(block):''}
     <button class="primary">Werkblok opslaan</button>
     ${block?'<button type="button" class="danger" data-action="delete-block">Werkblok wissen</button>':''}</form>`:''}</section>
   <section class="card"><h2>Mijn als-dan-plan</h2><form id="work-plan">
@@ -646,7 +672,13 @@ const actions={
     const encrypted=await encryptBackup(data,password);
     download('mijn-herstel-backup.versleuteld.json','application/json',JSON.stringify(encrypted));
   },
-  'open-work'(){navigate('werkdag');},
+  'open-work'(){workFollowup=false;navigate('werkdag');},
+  'follow-up-work'(button){
+    workId=button.dataset.id;
+    workFollowup=true;
+    navigate('werkdag');
+  },
+  'cancel-work-follow-up'(){workFollowup=false;navigate('vandaag');},
   'new-block'(){workId='new';render();main.querySelector('#work-form select')?.focus();},
   'delete-block'(){
     if(!confirm('Dit werkblok definitief wissen?'))return;
@@ -676,7 +708,7 @@ const actions={
     localStorage.removeItem(scheduleKey);
     reminderDirty=false;
     draft=newDraft();
-    workId=null;sharedAdjustments=[];
+    workId=null;workFollowup=false;sharedAdjustments=[];
     activity=null;render();inform('Gegevens gewist.');
   },
   async install(){await installPrompt?.prompt();installPrompt=null;render();},
@@ -772,6 +804,16 @@ main.addEventListener('submit',async event=>{
   event.preventDefault();
   try{
     const form=new FormData(event.target);
+    if(event.target.id==='morning-form'){
+      const work=cleanWork(state.work);
+      const block=work.blocks.find(item=>item.id===workId);
+      const value=form.get('level');
+      if(!block||!['0','1','2'].includes(value))return;
+      block.levels[3]=Number(value);
+      workFollowup=false;
+      saveWork(work,'Ochtendcheck op dit toestel opgeslagen.');
+      main.scrollTo(0,0);
+    }
     if(event.target.id==='work-form'){
       const work=cleanWork(state.work);
       const readChoice=name=>form.get(name)===''?null:Number(form.get(name));
