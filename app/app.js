@@ -156,7 +156,7 @@ function reviewCheck(){
     <p class="muted">${draft.stage==='manual'?'Kies per gebied wat het beste bij je past.':'De beoordeling weegt wat je merkt, wat haalbaar is en hoe je belasting verandert. Je kunt elke kleur aanpassen.'}</p>
     ${overallCard(draft.values)}
     <section class="card review-card">
-    ${domains.map((domain,i)=>`<section class="check-row" aria-labelledby="review-${i}"><div class="row spread"><h3 id="review-${i}">${domain}</h3>${colorChip(draft.values[i])}</div>
+    ${domains.map((domain,i)=>`<section class="check-row zone-${tones[draft.values[i]]??'unknown'}" aria-labelledby="review-${i}"><div class="row spread"><h3 id="review-${i}">${domain}</h3>${colorChip(draft.values[i])}</div>
     ${evaluated[i]?`<p class="muted result-reason">${esc(evaluated[i].reason)}${evaluated[i].color!==draft.values[i]?' · kleur aangepast':''}</p>`:''}
     <div class="choices" role="group" aria-labelledby="review-${i}">${colorChoices(draft.values,'check',i)}</div>
     </section>`).join('')}
