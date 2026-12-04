@@ -293,6 +293,13 @@ function breakdown(title,rows,labels,pick){
     return [label,...domains.map((_,j)=>elevatedRatio(matching,j)),matching.length];
   }));
 }
+function sizeInsightBars(container){
+  for(const bar of container.querySelectorAll('.insight-bar')){
+    const count=Number(bar.getAttribute('aria-valuenow'));
+    const total=Number(bar.getAttribute('aria-valuemax'));
+    bar.firstElementChild.style.width=(100*count/total)+'%';
+  }
+}
 function findings(rows){
   const records=checks(rows);
   const completed=sessions(rows);
@@ -301,10 +308,15 @@ function findings(rows){
     const same=records.filter(r=>fmt(dateOf(r))===date);
     return [date,...domains.map((_,i)=>elevatedRatio(same,i))];
   });
-  return `<h2>Stoplichten</h2><p class="muted">${records.length} checks. Dagen zonder registratie zijn onbekend.</p>${records.length?domains.map((name,i)=>`<div><h3>${name}</h3>${colors.map((color,j)=>{
-    const count=records.filter(entry=>entry.payload.values[i]===j).length;
-    return `<div class="bar-row"><span>${color}</span><progress class="${tones[j]}" aria-label="${name} ${color}" max="${Math.max(1,records.filter(entry=>entry.payload.values[i]!==null).length)}" value="${count}"></progress><span>${count}</span></div>`;
-  }).join('')}</div>`).join('')+
+  return `<h2>Stoplichten</h2><p class="muted">${records.length} checks. Dagen zonder registratie zijn onbekend.</p>${records.length?domains.map((name,i)=>{
+    const total=records.filter(entry=>entry.payload.values[i]!==null).length;
+    return `<div><h3>${name}</h3>${colors.map((color,j)=>{
+      const count=records.filter(entry=>entry.payload.values[i]===j).length;
+      return `<div class="bar-row"><span>${color}</span><div class="insight-bar ${tones[j]}" role="progressbar"
+        aria-label="${name} ${color}" aria-valuenow="${count}" aria-valuemax="${Math.max(1,total)}"
+        aria-valuetext="${total?count+' van '+total+' checks':'Geen ingevulde checks'}"><span></span></div><span>${count}</span></div>`;
+    }).join('')}</div>`;
+  }).join('')+
   '<p class="muted section-space">Oranje of rood per groep, als aantal van het totaal.</p>'+
   breakdown('Momenten van de dag',records,['Voor 12:00','12:00–18:00','Vanaf 18:00'],r=>dateOf(r).getHours()<12?0:dateOf(r).getHours()<18?1:2)+
   breakdown('Werk-, vrije en hersteldagen',records,dayTypes,r=>r.payload.day??dayType(dateOf(r)))+
@@ -485,6 +497,7 @@ function render(){
   const views={vandaag:renderToday,herstel:renderLibrary,inzicht:renderInsights,instellingen:renderSettings,werkdag:renderWork};
   route=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'vandaag';
   main.innerHTML=views[route]();
+  if(route==='inzicht')sizeInsightBars(main);
   for(const link of document.querySelectorAll('nav a')){
     if(link.hash==='#'+route)link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
@@ -552,6 +565,7 @@ function exportReport(format){
   print.className='print-only';
   print.innerHTML=`<h1>Mijn Herstel</h1><p>${esc(from)} tot en met ${esc(until)}</p>${findings(rows)}<h2>Registraties</h2>${table(detailHeaders,detailRows(rows))}`;
   main.append(print);
+  sizeInsightBars(print);
   window.print();
 }
 function pushKey(){

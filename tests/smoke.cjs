@@ -51,13 +51,14 @@ const { chromium, devices } = require('playwright');
     await page.getByRole('button',{name:'Moment opslaan'}).click();
     await page.getByRole('link',{name:'Inzicht'}).click();
     const bars=await page.getByRole('progressbar').evaluateAll(elements=>elements.map(bar=>({
-      tone:bar.className,fill:getComputedStyle(bar).color,
-      value:bar.value,label:bar.getAttribute('aria-label')
+      tone:bar.classList[1],fill:getComputedStyle(bar.firstElementChild).backgroundColor,
+      value:Number(bar.getAttribute('aria-valuenow')),fraction:bar.firstElementChild.style.width,label:bar.getAttribute('aria-label')
     })));
     const expected={green:'rgb(0, 118, 50)',amber:'rgb(255, 140, 0)',red:'rgb(197, 22, 45)'};
     assert.equal(bars.length,9);
     for(const bar of bars)assert.equal(bar.fill,expected[bar.tone],bar.label);
     assert.deepEqual(bars.filter(bar=>bar.value>0).map(bar=>bar.tone),['red','amber','green']);
+    for(const bar of bars)assert.equal(bar.fraction,bar.value?'100%':'0%',bar.label);
     await page.getByText('1 checks.',{exact:false}).waitFor();
     await page.getByText('1 geregistreerd, waarvan 1 voortijdig gestopt.').waitFor();
     const [download] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'CSV downloaden'}).click()]);
