@@ -17,7 +17,15 @@ const { chromium, devices } = require('playwright');
       else navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true});
     })));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.getByRole('link',{name:'Herstel'}).click();
+    const backExercise=page.getByRole('button',{name:/Onderrug ontspannen/});
+    assert.equal(await backExercise.isVisible(),false);
+    await page.getByText('Extra oefeningen bij pijn of spierspanning').click();
+    await backExercise.waitFor();
+    await page.getByRole('link',{name:'Vandaag'}).click();
     await page.getByRole('button',{name:'Start check'}).click();
+    await page.getByText('Hoe voel je je lichamelijk op dit moment?').waitFor();
+    assert.doesNotMatch(await page.locator('main').innerText(),/rugpijn|je rug/i);
     assert.equal(await page.getByRole('button',{name:'Verder'}).isDisabled(),true);
     assert.equal(await page.locator('main').evaluate(el=>el.scrollWidth===el.clientWidth),true);
     for(const [domain,answers] of [[0,[1,2,0]],[1,[1,1,1]],[2,[0,0,0]]]){

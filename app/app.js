@@ -88,7 +88,7 @@ function head(title,subtitle='',label=''){
 }
 function routine(level){
   const slots=['Ochtend','Late ochtend','Middag','Namiddag','Avond'];
-  const ids=level===2?['pillow','quiet','back','quiet','jaw']:level===1||dayType()===2?['shoulders','motion','back','screen','jaw']:['shoulders','walk','back','quiet','jaw'];
+  const ids=level===2?['supported-rest','quiet','supported-rest','quiet','breath']:level===1||dayType()===2?['task-dose','motion','interrupt','screen','breath']:['pace-plan','walk','motion','quiet','breath'];
   return `<section class="card section-space"><h2>Ruimte voor herstel</h2><p class="muted">Kies een moment als het uitkomt.</p><ul class="routine">${slots.map((slot,i)=>`<li><span>${slot}</span><button data-action="exercise" data-id="${ids[i]}">${exercises.find(e=>e[0]===ids[i])[1]}</button></li>`).join('')}</ul></section>`;
 }
 function colorChip(value){
@@ -210,9 +210,13 @@ function finishDomain(skip=false){
   else{draft.domain++;updateCheck('questions');}
 }
 function renderLibrary(){
-  if(activity) return renderActivity();
+  if(activity)return renderActivity();
+  const specific=new Set(['back','pillow','warm','jaw','shoulders','pain-reset']);
+  const general=exercises.filter(item=>!specific.has(item[0]));
+  const buttons=items=>`<div class="exercise-grid">${items.map(([id,title,,duration])=>`<button class="exercise" data-action="exercise" data-id="${id}"><span>${title}<small>${id==='walk'?'5–20 min':duration+' min'}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div>`;
   return head('Herstel','Kies een kort moment dat nu bij je past.')+
-    [...new Set(exercises.map(item=>item[2]))].map(category=>`<section class="section-space"><h2>${category}</h2><div class="exercise-grid">${exercises.filter(item=>item[2]===category).map(([id,title,,duration])=>`<button class="exercise" data-action="exercise" data-id="${id}"><span>${title}<small>${id==='walk'?'5–20 min':duration+' min'}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div></section>`).join('');
+    [...new Set(general.map(item=>item[2]))].map(category=>`<section class="section-space"><h2>${category}</h2>${buttons(general.filter(item=>item[2]===category))}</section>`).join('')+
+    `<details class="section-space"><summary>Extra oefeningen bij pijn of spierspanning</summary>${buttons(exercises.filter(item=>specific.has(item[0])))}</details>`;
 }
 function scale(id,title,value){
   return `<label class="field">${title} <output for="${id}" id="${id}-value">${value}</output>

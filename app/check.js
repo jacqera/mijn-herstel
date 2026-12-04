@@ -3,7 +3,7 @@ const trend = ['Stabiel of minder', 'Loopt langzaam op', 'Loopt snel op'];
 
 export const questions = [
   [
-    ['Hoe voelen je rug, spieren of energie?', ['Zoals gewoonlijk', 'Meer spanning, pijn of moeheid', 'Veel meer spanning, pijn of moeheid']],
+    ['Hoe voel je je lichamelijk op dit moment?', ['Geen extra last', 'Enige extra spanning, pijn of moeheid', 'Veel extra spanning, pijn of moeheid']],
     ['Wat kun je nu lichamelijk aan?', impact],
     ['Hoe verandert dit gevoel op dit moment?', trend]
   ],
@@ -54,7 +54,7 @@ const recoveryPlans = [
   [
     ['Doseer wat je doet','Kies een klein deel van je activiteit en plan vooraf wanneer je pauzeert.','pace-plan'],
     ['Maak de lichamelijke taak kleiner','Leg materiaal dichterbij, ga zo mogelijk zitten of laat één deel van de taak liggen.','task-dose'],
-    ['Stop de inspanning en zoek steun','Kies een houding waarin je rug of armen kunnen steunen. Check daarna opnieuw wat haalbaar voelt.','supported-rest']
+    ['Stop de inspanning en zoek steun','Ga zo zitten of liggen dat je comfortabel steun hebt. Check daarna opnieuw wat haalbaar voelt.','supported-rest']
   ],[
     ['Kies één taak tegelijk','Rond één klein onderdeel af en bouw een korte pauze in vóór je aandacht afneemt.','pace-plan'],
     ['Verminder één prikkel','Zet bijvoorbeeld achtergrondgeluid uit of sluit de schermen die je nu niet nodig hebt.','mental-reset'],
@@ -78,7 +78,7 @@ export function overall(values, preference='max'){
 
 export function recoveryPlan(domain,level,conditions=[]){
   if(domain===0&&level===1&&conditions.includes('Pijn')){
-    return ['Ontlast de pijnlijke houding','Onderbreek de beweging die de pijn versterkt. Verander van houding of laat je rug en armen steunen.','pain-reset'];
+    return ['Ontlast de pijnlijke houding','Onderbreek de beweging die de pijn versterkt. Kies een andere houding of geef het gebied dat pijn doet steun als dat prettig voelt.','pain-reset'];
   }
   if(domain===1&&level>0&&conditions.includes('Geluid en drukte')){
     return level===2
