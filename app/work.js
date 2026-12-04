@@ -22,7 +22,7 @@ export function cleanWork(work){
   const validIndex=(v,list)=>Number.isInteger(v)&&v>=0&&v<list.length;
   const blocks=work.blocks.filter(b=>typeof b?.id==='string'&&/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(b.id)&&
     typeof b.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(b.date)&&
-    validIndex(b.adjustment,adjustments)&&
+    (b.adjustment===null?b.outcome===null:validIndex(b.adjustment,adjustments))&&
     [null,0,1,2].includes(b.outcome)&&Array.isArray(b.levels)&&b.levels.length===phases.length&&b.levels.every(v=>v===null||validIndex(v,levels)))
     .map(({id,date,adjustment,outcome,levels})=>({id,date,adjustment,outcome,levels}));
   const plan=validIndex(work.plan?.cue,cues)&&validIndex(work.plan?.adjustment,adjustments)

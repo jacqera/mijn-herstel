@@ -125,7 +125,7 @@ function pendingWorkFollowup(){
   if(!blocks.length)return '';
   return `<section class="card"><h2>Hoe gaat het na gisteren?</h2>
   <p class="muted">Als je wilt, vul je bij een werkblok in wat je de volgende ochtend merkt.</p>
-  <ul class="routine">${blocks.map(block=>`<li><span>Werkblok ${all.length-all.indexOf(block)}<br><small>${adjustments[block.adjustment]}</small></span><button data-action="follow-up-work" data-id="${block.id}">Aanvullen</button></li>`).join('')}</ul></section>`;
+  <ul class="routine">${blocks.map(block=>`<li><span>Werkblok ${all.length-all.indexOf(block)}<br>${block.adjustment===null?'':`<small>${adjustments[block.adjustment]}</small>`}</span><button data-action="follow-up-work" data-id="${block.id}">Aanvullen</button></li>`).join('')}</ul></section>`;
 }
 function homeCheck(){
   const last=lastCheck();
@@ -351,33 +351,44 @@ function notificationSettings(prefs){
 function optionList(items,value,blank='Nog niet ingevuld'){
   return `<option value="">${blank}</option>`+items.map((label,i)=>`<option value="${i}"${selected(i,value)}>${label}</option>`).join('');
 }
+function workReference(recordedLevels){
+  const index=[2,1,0].find(i=>recordedLevels[i]!==null);
+  return index===undefined?null:{level:recordedLevels[index],label:phases[index].toLowerCase()};
+}
 function workComparison({levels:recordedLevels}){
-  const before=recordedLevels[0];
+  const reference=workReference(recordedLevels);
   const later=recordedLevels[3];
-  if(before===null||later===null)return '';
-  const difference=later-before;
+  if(!reference||later===null)return '';
+  const difference=later-reference.level;
   const label=difference===0?'ongeveer dezelfde belasting':difference>0?'meer belasting':'minder belasting';
-  return `<p class="work-preview">De volgende ochtend noteerde je <strong>${label}</strong> dan vóór dit werkblok.</p>`;
+  return `<p class="work-preview">De volgende ochtend noteerde je <strong>${label}</strong> dan ${reference.label}.</p>`;
 }
 function renderWork(){
   const {blocks,plan}=cleanWork(state.work);
   const block=blocks.find(b=>b.id===workId);
+  const reference=block?workReference(block.levels):null;
+  const phaseField=i=>`<label class="field">${phases[i]}<select name="phase-${i}">${optionList(levels,block?.levels[i])}</select></label>`;
   if(workFollowup&&block)return head('De volgende ochtend')+`
-    <section class="card"><p class="muted">Werkblok van ${block.date} · ${adjustments[block.adjustment]}</p>
-    ${block.levels[0]===null?'':`<p>Vóór het blok: <strong>${levels[block.levels[0]]}</strong></p>`}
+    <section class="card"><p class="muted">Werkblok van ${block.date}${block.adjustment===null?'':' · '+adjustments[block.adjustment]}</p>
+    ${reference?`<p>Eerder ingevuld (${reference.label}): <strong>${levels[reference.level]}</strong></p>`:''}
     <form id="morning-form"><label class="field">Hoe haalbaar voelt belasting nu?<select name="level" required>${optionList(levels,block.levels[3],'Kies hoe het nu voelt')}</select></label>
     <div class="row"><button class="primary">Ochtendcheck opslaan</button><button type="button" data-action="cancel-work-follow-up">Terug</button></div></form></section>`;
   const helped=adjustments.map((_,i)=>i).filter(i=>blocks.some(b=>b.adjustment===i&&b.outcome===0));
   const preview=helped.filter(i=>sharedAdjustments.includes(i));
   return head('Privéwerkdag','Kijk wat haalbaar was en welke aanpassing hielp.')+`
   <p class="muted">Je werkdaggegevens blijven in deze browser.</p>
-  <section class="card"><div class="row spread"><h2>Werkblokken</h2><button class="primary" data-action="new-block">Nieuw werkblok</button></div>
+  <section class="card"><div class="row spread"><h2>Werkblokken</h2><button class="primary" data-action="new-block">Werkblok achteraf invullen</button></div>
   ${blocks.length?`<label class="field">Eerder werkblok<select id="work-block"><option value="">Kies een werkblok</option>
-    ${blocks.map((b,i)=>`<option value="${b.id}"${selected(b.id,workId)}>Werkblok ${blocks.length-i} · ${b.date}</option>`).join('')}</select></label>`:'<p class="muted">Begin vóór een werkblok. Vul later alleen aan wat je wilt onthouden.</p>'}
-  ${block||workId==='new'?`<form id="work-form"><label class="field">Startdatum<input name="date" type="date" required value="${block?.date??today()}"></label>
-    <label class="field">Wat pas je aan?<select name="adjustment" required>${optionList(adjustments,block?.adjustment,'Kies één aanpassing')}</select></label>
-    <div class="work-moments">${phases.map((phase,i)=>`<label class="field">${phase}<select name="phase-${i}">${optionList(levels,block?.levels[i])}</select></label>`).join('')}</div>
+    ${blocks.map((b,i)=>`<option value="${b.id}"${selected(b.id,workId)}>Werkblok ${blocks.length-i} · ${b.date}</option>`).join('')}</select></label>`:'<p class="muted">Vul na je werk in hoe het ging, als je daar ruimte voor hebt.</p>'}
+  ${block||workId==='new'?`<form id="work-form">
+    <label class="field">Hoe ging het na je werkblok?<select name="phase-2">${optionList(levels,block?.levels[2],'Kies hoe het ging')}</select></label>
+    <details${block&&(block.adjustment!==null||block.levels[0]!==null||block.levels[1]!==null||block.levels[3]!==null)?' open':''}>
+    <summary>Datum, aanpassing of extra meting toevoegen</summary>
+    <label class="field">Startdatum<input name="date" type="date" required value="${block?.date??today()}"></label>
+    <label class="field">Wat paste je aan?<select name="adjustment">${optionList(adjustments,block?.adjustment,'Geen aanpassing ingevuld')}</select></label>
     <label class="field">Wat was het effect van de aanpassing?<select name="outcome">${optionList(outcomes,block?.outcome)}</select></label>
+    <div class="work-moments">${[1,3,0].map(phaseField).join('')}</div>
+    </details>
     ${block?workComparison(block):''}
     <button class="primary">Werkblok opslaan</button>
     ${block?'<button type="button" class="danger" data-action="delete-block">Werkblok wissen</button>':''}</form>`:''}</section>
@@ -819,6 +830,8 @@ main.addEventListener('submit',async event=>{
       const readChoice=name=>form.get(name)===''?null:Number(form.get(name));
       const block={id:workId==='new'?crypto.randomUUID():workId,date:form.get('date'),
         adjustment:readChoice('adjustment'),outcome:readChoice('outcome'),levels:phases.map((_,i)=>readChoice('phase-'+i))};
+      if(block.adjustment===null&&block.outcome!==null)throw new Error('Kies ook welke aanpassing je hebt geprobeerd.');
+      if(block.adjustment===null&&block.levels.every(level=>level===null))throw new Error('Kies hoe het ging of voeg een aanpassing toe.');
       if(work.blocks.length>=5000&&workId==='new')throw new Error('Wis een ouder werkblok voordat je een nieuw blok toevoegt.');
       workId=block.id;
       const index=work.blocks.findIndex(b=>b.id===block.id);

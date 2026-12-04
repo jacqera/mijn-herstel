@@ -52,7 +52,7 @@ De acties sluiten aan bij signalen herkennen, vroeg aanpassen, taken verdelen en
 
 ### Privéwerkdag en gegevensscheiding
 
-Op Vandaag opent **Privéwerkdag** een lokaal overzicht. Per werkblok zijn er vier optionele momenten: vóór, tijdens, later op de dag en de volgende ochtend. Je kunt één aanpassing registreren en een persoonlijk als-dan-plan bewaren. Het werkoverzicht bevat alleen de expliciet gekozen aanpassingen die als behulpzaam zijn gemarkeerd. Het toont een voorbeeld en downloadt een tekstbestand. Datums, scores, stoplichtkleuren, signalen en notities staan buiten dit bestand.
+Op Vandaag opent **Privéwerkdag** een lokaal overzicht. Een werkblok kun je achteraf opslaan met alleen hoe het na het werk ging. Een andere datum, aanpassing, meting tijdens of vóór het werk en ochtendcheck zijn optioneel. Je kunt één aanpassing registreren en een persoonlijk als-dan-plan bewaren. Het werkoverzicht bevat alleen de expliciet gekozen aanpassingen die als behulpzaam zijn gemarkeerd. Het toont een voorbeeld en downloadt een tekstbestand. Datums, scores, stoplichtkleuren, signalen en notities staan buiten dit bestand.
 
 Een Supabase-account voor herinneringen schakelt het synchroniseren van het logboek niet in. Bij bestaande accounts blijft de eerdere keuze geldig. Uitschakelen stopt nieuwe synchronisaties. Gegevens die eerder zijn gesynchroniseerd blijven op de server tot het account wordt gewist. Het verwerken van werkdaggegevens is lokaal, ook bij ingeschakelde logboeksynchronisatie.
 
