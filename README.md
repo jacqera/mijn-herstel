@@ -11,7 +11,7 @@ Nederlandstalige, installeerbare PWA voor drie stoplichten, oefeningen en zelfob
 
 ## Gebruikersstromen
 
-1. **Vandaag**: beantwoord twee vragen per onderdeel voor een kleurvoorstel, of kies zelf de kleuren. Voeg optioneel omstandigheden of een lokale notitie toe. Sla op en bekijk één advies op basis van de zwaarste kleur of het ingestelde stoplicht.
+1. **Vandaag**: beantwoord vragen over signalen, haalbaarheid en verloop voor een gewogen kleurvoorstel, of kies zelf de kleuren. Voeg optioneel omstandigheden of een lokale notitie toe. Sla op en bekijk één advies op basis van de zwaarste kleur of het ingestelde stoplicht.
 2. **Herstel**: kies een oefening, stel duur en beginspanning in, start, stop desgewenst eerder en registreer eindspanning. Eindkleuren zijn optioneel. Het programma wijzigt met de actuele kleur en het soort dag.
 3. **Inzicht**: bekijk de laatste dag, zeven dagen of dertig dagen. Een dag zonder checks heeft geen kleur. Kies een aparte exportperiode en zet optioneel de notities aan. PDF loopt via de afdrukfunctie van het toestel, CSV en JSON worden lokaal gemaakt.
 4. **Instellingen**: pas stoplichtsignalen en werkdagen aan. Een datum kan op Vandaag apart worden gemarkeerd. Synchronisatie en meldingen worden pas actief na instelling.

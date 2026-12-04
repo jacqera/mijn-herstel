@@ -1,4 +1,5 @@
-import {domains,colors,tones,signs,contexts,advice,exercises} from './content.js';
+import {questions,clarification,needsClarification,assess,support} from './check.js';
+import {domains,colors,tones,signs,contexts,exercises} from './content.js';
 import {state,session,persist,add,connect,sync,api,clearAll,restoreEntries} from './data.js';
 import {vapid} from './config.js';
 
@@ -12,7 +13,7 @@ const days=['Zo','Ma','Di','Wo','Do','Vr','Za'];
 const dayTypes=['Vrije dag','Werkdag','Hersteldag'];
 const defaults={theme:'auto',rule:'max',work:[1,2,3,4,5],recover:true,overrides:{},signs,
   reminders:{enabled:false,start:'09:00',end:'20:00',interval:90,work:true,free:true,recovery:true,daily:true,pausedUntil:0}};
-const newDraft=()=>({values:[null,null,null],answers:domains.map(()=>[null,null]),manual:false,contexts:[],note:'',expanded:false});
+const newDraft=()=>({values:domains.map(()=>null),answers:domains.map(()=>[null,null,null]),followUp:domains.map(()=>null),stage:'home',domain:0,contexts:[],note:'',expanded:false});
 let draft=newDraft();
 let range='week';
 let activity=null;
@@ -77,7 +78,8 @@ function checkRows(values,action,showSigns=false){
 const lastCheck=()=>state.entries.find(item=>item.kind==='check'&&fmt(dateOf(item))===today());
 function adviceLevel(values){
   const rule=settings().rule;
-  return rule==='max'?Math.max(...values):values[Number(rule)];
+  const known=values.filter(value=>value!==null);
+  return rule==='max'?(known.length?Math.max(...known):null):values[Number(rule)];
 }
 function head(title,subtitle='',label=''){
   return `<div class="lead">${label?'<p class="eyebrow">'+label+'</p>':''}<h1>${title}</h1>${subtitle?'<p class="muted">'+subtitle+'</p>':''}</div>`;
@@ -87,43 +89,99 @@ function routine(level){
   const ids=level===2?['pillow','quiet','back','quiet','jaw']:level===1||dayType()===2?['shoulders','motion','back','screen','jaw']:['shoulders','walk','back','quiet','jaw'];
   return `<section class="card section-space"><h2>Ruimte voor herstel</h2><p class="muted">Kies een moment als het uitkomt.</p><ul class="routine">${slots.map((slot,i)=>`<li><span>${slot}</span><button data-action="exercise" data-id="${ids[i]}">${exercises.find(e=>e[0]===ids[i])[1]}</button></li>`).join('')}</ul></section>`;
 }
-const checkQuestions=[
-  [
-    ['Hoe voelen je spieren en je rug?', ['Zoals gewoonlijk','Meer spanning of pijn','Veel meer spanning of pijn']],
-    ['Hoe voelt je lichamelijke energie?', ['Genoeg voor wat ik doe','Ik word sneller moe','Ik heb nu rust nodig']]
-  ],[
-    ['Hoe goed lukt het je om je aandacht erbij te houden?', ['Zoals gewoonlijk','Met meer moeite','Nauwelijks']],
-    ['Hoe komen geluiden en andere prikkels binnen?', ['Goed te verdragen','Ze komen sterker binnen','Het is me te veel']]
-  ],[
-    ['Hoeveel ruimte heb je voor kleine tegenslagen?', ['Genoeg','Ik raak sneller geraakt of geïrriteerd','Er kan weinig meer bij']],
-    ['Hoe voelen je emoties op dit moment?', ['Hanteerbaar','De spanning neemt toe','Ik voel me overspoeld']]
-  ]
-];
-function guidedCheck(){
-  return domains.map((domain,i)=>`<section class="check-row" aria-labelledby="guided-${i}">
-    <div class="row spread"><h3 id="guided-${i}">${domain}</h3>
-    ${draft.values[i]===null?'':`<span class="result-chip ${tones[draft.values[i]]}">${colors[draft.values[i]]}</span>`}</div>
-    ${checkQuestions[i].map(([question,labels],j)=>`<fieldset class="question"><legend>${question}</legend><div class="answer-grid">
-    ${labels.map((label,k)=>`<label class="answer"><input type="radio" name="answer-${i}-${j}" data-answer-domain="${i}" data-question="${j}" value="${k}"${checked(draft.answers[i][j]===k)}><span>${label}</span></label>`).join('')}
-    </div></fieldset>`).join('')}</section>`).join('');
+function colorChip(value){
+  return `<span class="result-chip ${tones[value]??'unknown'}">${colors[value]??'Open'}</span>`;
 }
-function renderToday(){
+function additionalSupport(values){
+  const known=domains.flatMap((name,i)=>values[i]===null?[]:[{name,level:values[i],suggestion:support[i][values[i]]}]);
+  if(known.length<2)return '';
+  return `<details class="card support-list"><summary>Ondersteuning per gebied</summary>
+    ${known.map(({name,level,suggestion:[title,text,id]})=>`<section class="check-row"><div class="row spread"><h3>${name}</h3>${colorChip(level)}</div>
+      <p class="support-title">${title}</p><p class="muted">${text}</p><button data-action="exercise" data-id="${id}">Open oefening voor ${name.toLowerCase()}</button></section>`).join('')}</details>`;
+}
+function homeCheck(){
   const last=lastCheck();
-  const level=last?adviceLevel(last.payload.values):null;
-  const suggestion=advice[level??0];
-  return head('Vandaag','Hoe gaat het op dit moment?',headingDate.format(new Date()))+`
-    <div class="columns"><section class="card"><div class="row spread"><h2>Stoplichtcheck</h2><small>${last?'Laatste '+dateTime.format(dateOf(last)).split(', ').at(-1):'Ongeveer 30 seconden'}</small></div>
-    <div class="row check-mode"><button type="button" data-action="check-mode">${draft.manual?'Vragen beantwoorden':'Zelf de kleuren kiezen'}</button></div>
-    ${draft.manual?checkRows(draft.values,'check',true):'<p class="muted">Vergelijk met wat voor jou gebruikelijk is.</p>'+guidedCheck()}
-    ${draft.manual?'':'<p class="muted rule-note">Per onderdeel bepaalt het zwaarste antwoord de kleur.</p>'}
+  const values=last?.payload.values??domains.map(()=>null);
+  const known=values.filter(value=>value!==null);
+  const elevated=values.map((value,i)=>value>0?i:-1).filter(i=>i>=0);
+  const level=adviceLevel(values);
+  const leading=values.indexOf(level);
+  const suggestion=level===null?null:settings().rule==='max'&&elevated.length>1
+    ? ['Neem een rustige onderbreking','Verminder wat je nu doet en kies een plek met weinig prikkels en voldoende steun.','quiet']
+    : support[leading][level];
+  return `<section class="today-hero">
+    <p class="eyebrow">${headingDate.format(new Date())}</p>
+    <h1>Hoe gaat het<br>op dit moment?</h1>
+    <p>Sta even stil bij je lichaam, je aandacht en hoe je je voelt.</p>
+    <button class="hero-button" data-action="start-check">Start check <span aria-hidden="true">→</span></button>
+    <button class="hero-link" data-action="manual-check">Zelf de kleuren kiezen</button>
+    <div class="hero-lines" aria-hidden="true"></div>
+  </section>
+  <div class="today-grid">
+    <section class="card overview-card"><div class="row spread"><h2>Laatste check</h2><small>${last?dateTime.format(dateOf(last)):'Vandaag nog geen check'}</small></div>
+    <ul class="overview-list">${domains.map((name,i)=>`<li><strong>${name}</strong>${colorChip(values[i])}</li>`).join('')}</ul></section>
+    ${suggestion?`<section class="card advice"><p class="eyebrow">${elevated.length>1&&settings().rule==='max'?elevated.map(i=>domains[i]).join(' en '):domains[leading]}</p>
+      <h2>${suggestion[0]}</h2><p>${suggestion[1]}</p><button class="primary" data-action="exercise" data-id="${suggestion[2]}">Open oefening</button></section>`:''}
+  </div>
+  ${additionalSupport(values)}
+  <section class="card day-card"><label class="field">Soort dag<select id="day-kind">${dayTypes.map((name,i)=>`<option value="${i}"${selected(i,dayType())}>${name}</option>`).join('')}</select></label></section>
+  ${routine(known.length?Math.max(...known):null)}`;
+}
+function questionnaire(){
+  const i=draft.domain;
+  const hasFollowUp=needsClarification(draft.answers[i]);
+  const block=(question,labels,j,value)=>`<fieldset class="question"><legend>${question}</legend><div class="answer-grid">
+    ${[...labels,'Weet ik niet'].map((label,k)=>`<label class="answer"><input type="radio" name="answer-${i}-${j}" data-answer-domain="${i}" data-question="${j}" value="${k}"${checked(value===k)}><span>${label}</span></label>`).join('')}
+  </div></fieldset>`;
+  const ready=draft.answers[i].every(value=>value!==null)&&(!hasFollowUp||draft.followUp[i]!==null);
+  return `<section class="check-stage">
+    <p class="eyebrow">Stoplichtcheck · ${i+1} van ${domains.length}</p><h1>${domains[i]}</h1>
+    <p class="muted">Vergelijk met wat voor jou gebruikelijk is.</p>
+    <div class="card question-card">${questions[i].map(([q,labels],j)=>block(q,labels,j,draft.answers[i][j])).join('')}
+    ${hasFollowUp?block('Wat past nu het beste bij je?',clarification,3,draft.followUp[i]):''}
+    <div class="row check-actions"><button data-action="back-check">${i?'Vorige':'Terug naar Vandaag'}</button>
+    <button class="primary" data-action="next-check"${ready?'':' disabled'}>${i===domains.length-1?'Bekijk mijn kleuren':'Verder'}</button></div>
+    <button class="text-button" data-action="skip-domain">Dit gebied overslaan</button></div>
+  </section>`;
+}
+function reviewCheck(){
+  const evaluated=draft.answers.map((answers,i)=>assess(answers.map(value=>value===3?null:value),needsClarification(answers)&&draft.followUp[i]!==3?draft.followUp[i]:null));
+  return `<section class="check-stage"><p class="eyebrow">Stoplichtcheck</p><h1>Jouw kleuren</h1>
+    <p class="muted">${draft.stage==='manual'?'Kies per gebied wat het beste bij je past.':'De beoordeling weegt wat je merkt, wat haalbaar is en hoe je belasting verandert. Je kunt elke kleur aanpassen.'}</p>
+    <section class="card review-card">
+    ${domains.map((domain,i)=>`<section class="check-row" aria-labelledby="review-${i}"><div class="row spread"><h3 id="review-${i}">${domain}</h3>${colorChip(draft.values[i])}</div>
+    ${evaluated[i]?`<p class="muted result-reason">${esc(evaluated[i].reason)}${evaluated[i].color!==draft.values[i]?' · kleur aangepast':''}</p>`:''}
+    <div class="choices" role="group" aria-labelledby="review-${i}">${colorChoices(draft.values,'check',i)}</div>
+    </section>`).join('')}
     <details id="context" ${draft.expanded?'open':''}><summary>Omstandigheden en notitie <small>(optioneel)</small></summary>
     <div class="row">${contexts.map((item,i)=>`<label class="tag"><input type="checkbox" data-context="${i}"${checked(draft.contexts.includes(item))}> ${item}</label>`).join('')}</div>
     <label class="field">Korte notitie <small>Blijft op dit toestel. Laat namen en andere herkenbare gegevens weg.</small><textarea id="note" maxlength="400">${esc(draft.note)}</textarea></label></details>
-    <button class="primary wide" data-action="save-check"${draft.values.includes(null)?' disabled':''}>Check opslaan</button></section>
-    <div class="stack"><section class="card advice"><p class="eyebrow">${level===null?'Voorstel voor nu':suggestion[0]+' · '+colors[level]}</p>
-    <h2>${suggestion[1]}</h2><p>${suggestion[2]}</p><button class="primary" data-action="exercise" data-id="${suggestion[3]}">Open oefening</button></section>
-    <section class="card"><label class="field">Soort dag<select id="day-kind">${dayTypes.map((name,i)=>`<option value="${i}"${selected(i,dayType())}>${name}</option>`).join('')}</select></label></section></div></div>
-    ${routine(level)}`;
+    <div class="row check-actions"><button data-action="back-check">${draft.stage==='manual'?'Terug':'Vragen opnieuw bekijken'}</button><button class="primary" data-action="save-check"${draft.values.every(v=>v===null)?' disabled':''}>Check opslaan</button></div></section>
+    <details class="weight-details"><summary>Hoe worden de antwoorden gewogen?</summary><p>Wat nu haalbaar is telt voor 50%, wat je merkt voor 30% en het verloop voor 20%. Bij gemengde antwoorden kan een extra vraag verduidelijken wat haalbaar is. Geef je dan aan dat je nu wilt stoppen en rusten, dan stelt de app rood voor. Als je één signaal- of verloopvraag overslaat, tellen de beschikbare antwoorden naar verhouding mee. Zonder informatie over wat haalbaar is blijft het gebied open.</p></details></section>`;
+}
+function renderToday(){
+  if(draft.stage==='home')return homeCheck();
+  return draft.stage==='questions'?questionnaire():reviewCheck();
+}
+function updateCheck(stage){
+  draft.stage=stage;
+  render();
+  main.scrollTo(0,0);
+  main.focus({preventScroll:true});
+}
+function finishDomain(skip=false){
+  const i=draft.domain;
+  const answers=draft.answers[i];
+  if(skip){
+    draft.answers[i]=[null,null,null];
+    draft.followUp[i]=null;
+    draft.values[i]=null;
+  }else{
+    const followUp=needsClarification(answers)&&draft.followUp[i]!==3?draft.followUp[i]:null;
+    draft.values[i]=assess(answers.map(value=>value===3?null:value),followUp)?.color??null;
+  }
+  if(i===domains.length-1)updateCheck('review');
+  else{draft.domain++;updateCheck('questions');}
 }
 function renderLibrary(){
   if(activity) return renderActivity();
@@ -192,10 +250,14 @@ function table(headers,rows){
   return '<div class="table-wrap"><table><thead><tr>'+headers.map(value=>'<th scope="col">'+esc(value)+'</th>').join('')+'</tr></thead><tbody>'+
     rows.map(row=>'<tr>'+row.map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 }
+function elevatedRatio(rows,index){
+  const known=rows.filter(row=>row.payload.values[index]!==null);
+  return known.length?known.filter(row=>row.payload.values[index]>0).length+'/'+known.length:'—';
+}
 function breakdown(title,rows,labels,pick){
   return `<h3>${title}</h3>`+table(['Moment',...domains,'Checks'],labels.map((label,i)=>{
     const matching=rows.filter(r=>pick(r)===i);
-    return [label,...domains.map((_,j)=>matching.length?matching.filter(r=>r.payload.values[j]>0).length+'/'+matching.length:'—'),matching.length];
+    return [label,...domains.map((_,j)=>elevatedRatio(matching,j)),matching.length];
   }));
 }
 function findings(rows){
@@ -204,11 +266,11 @@ function findings(rows){
   const factors=contextCounts(rows);
   const trends=[...new Set(records.map(r=>fmt(dateOf(r))))].sort().map(date=>{
     const same=records.filter(r=>fmt(dateOf(r))===date);
-    return [date,...domains.map((_,i)=>same.filter(r=>r.payload.values[i]>0).length+'/'+same.length)];
+    return [date,...domains.map((_,i)=>elevatedRatio(same,i))];
   });
   return `<h2>Stoplichten</h2><p class="muted">${records.length} checks. Dagen zonder registratie zijn onbekend.</p>${records.length?domains.map((name,i)=>`<div><h3>${name}</h3>${colors.map((color,j)=>{
     const count=records.filter(entry=>entry.payload.values[i]===j).length;
-    return `<div class="bar-row"><span>${color}</span><progress class="${tones[j]}" aria-label="${name} ${color}" max="${records.length}" value="${count}"></progress><span>${count}</span></div>`;
+    return `<div class="bar-row"><span>${color}</span><progress class="${tones[j]}" aria-label="${name} ${color}" max="${Math.max(1,records.filter(entry=>entry.payload.values[i]!==null).length)}" value="${count}"></progress><span>${count}</span></div>`;
   }).join('')}</div>`).join('')+
   '<p class="muted section-space">Oranje of rood per groep, als aantal van het totaal.</p>'+
   breakdown('Momenten van de dag',records,['Voor 12:00','12:00–18:00','Vanaf 18:00'],r=>dateOf(r).getHours()<12?0:dateOf(r).getHours()<18?1:2)+
@@ -221,8 +283,8 @@ function findings(rows){
   <p class="muted section-space">Metingen verschillen per moment. Een verandering of samenloop zegt op zichzelf weinig over de oorzaak.</p>`;
 }
 function detailRows(rows){
-  return rows.map(({kind,payload:p,created_at})=>kind==='check'?[dateTime.format(new Date(created_at)),'Check',p.values.map((c,i)=>domains[i]+' '+colors[c]).join(', '),(p.contexts??[]).join(', '),p.note??'']:
-    [dateTime.format(new Date(created_at)),'Herstel',p.title+', '+Math.round(p.seconds/6)/10+' min, '+p.before+' → '+p.after+(p.stopped?', gestopt':'')+(p.startColors?' · Vóór '+p.startColors.map(c=>colors[c]).join('/'):'')+(p.values?.some(c=>c!==null)?' · Na '+p.values.map(c=>colors[c]??'—').join('/') :''),'','']);
+  return rows.map(({kind,payload:p,created_at})=>kind==='check'?[dateTime.format(new Date(created_at)),'Check',p.values.map((c,i)=>domains[i]+' '+(colors[c]??'open')).join(', '),(p.contexts??[]).join(', '),p.note??'']:
+    [dateTime.format(new Date(created_at)),'Herstel',p.title+', '+Math.round(p.seconds/6)/10+' min, '+p.before+' → '+p.after+(p.stopped?', gestopt':'')+(p.startColors?' · Vóór '+p.startColors.map(c=>colors[c]??'—').join('/'):'')+(p.values?.some(c=>c!==null)?' · Na '+p.values.map(c=>colors[c]??'—').join('/') :''),'','']);
 }
 const detailHeaders=['Datum en tijd','Type','Registratie','Omstandigheden','Notitie'];
 function renderInsights(){
@@ -402,8 +464,8 @@ function validateBackup(data){
     const p=entry?.payload;
     const validBase=typeof entry?.id==='string'&&/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(entry.id)&&typeof entry.created_at==='string'&&Number.isFinite(Date.parse(entry.created_at))&&p&&Object.getPrototypeOf(p)===Object.prototype;
     if(!validBase)throw new Error('De back-up bevat een ongeldige registratie.');
-    if(entry.kind==='check'&&values(p.values)&&Array.isArray(p.contexts)&&p.contexts.every(c=>contexts.includes(c))&&(p.note===undefined||typeof p.note==='string'&&p.note.length<=400)&&Number.isInteger(p.day)&&dayTypes[p.day])continue;
-    if(entry.kind==='exercise'&&exercises.some(e=>e[0]===p.exercise&&e[1]===p.title)&&[p.before,p.after].every(n=>Number.isInteger(n)&&n>=0&&n<=10)&&Number.isInteger(p.seconds)&&p.seconds>=0&&p.seconds<=7200&&typeof p.stopped==='boolean'&&values(p.values,true)&&(!p.startColors||values(p.startColors)))continue;
+    if(entry.kind==='check'&&values(p.values,true)&&p.values.some(v=>v!==null)&&Array.isArray(p.contexts)&&p.contexts.every(c=>contexts.includes(c))&&(p.note===undefined||typeof p.note==='string'&&p.note.length<=400)&&Number.isInteger(p.day)&&dayTypes[p.day])continue;
+    if(entry.kind==='exercise'&&exercises.some(e=>e[0]===p.exercise&&e[1]===p.title)&&[p.before,p.after].every(n=>Number.isInteger(n)&&n>=0&&n<=10)&&Number.isInteger(p.seconds)&&p.seconds>=0&&p.seconds<=7200&&typeof p.stopped==='boolean'&&values(p.values,true)&&(!p.startColors||values(p.startColors,true)))continue;
     if(entry.kind==='preferences'&&['max','0','1','2'].includes(p.rule)&&Array.isArray(p.work)&&p.work.every(d=>Number.isInteger(d)&&days[d])&&typeof p.recover==='boolean'&&p.overrides&&Object.entries(p.overrides).every(([d,v])=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isInteger(v)&&dayTypes[v]))continue;
     throw new Error('De back-up bevat een ongeldige registratie.');
   }
@@ -413,16 +475,19 @@ function validateBackup(data){
   });
 }
 const actions={
-  'check-mode'(){
-    draft.manual=!draft.manual;
-    if(!draft.manual)draft.values=draft.answers.map(answers=>answers.includes(null)?null:Math.max(...answers));
-    render();
-    main.querySelector('[data-action="check-mode"]')?.focus({preventScroll:true});
+  'start-check'(){draft.domain=0;updateCheck('questions');},
+  'manual-check'(){draft=newDraft();updateCheck('manual');},
+  'back-check'(){
+    if(draft.stage==='review'){draft.domain=domains.length-1;updateCheck('questions');}
+    else if(draft.stage==='questions'&&draft.domain>0){draft.domain--;updateCheck('questions');}
+    else updateCheck('home');
   },
+  'next-check'(){finishDomain();},
+  'skip-domain'(){finishDomain(true);},
   check(button){draft.values[button.dataset.domain]=Number(button.dataset.color);render();},
   'after-color'(button){activity.values[button.dataset.domain]=Number(button.dataset.color);render();},
   'save-check'(){
-    if(draft.values.includes(null))return;
+    if(draft.values.every(value=>value===null))return;
     add('check',{values:[...draft.values],contexts:[...draft.contexts],note:draft.note.trim(),day:dayType()});
     draft=newDraft();
     render();main.scrollTo(0,0);synchronize();inform('Check opgeslagen.');
@@ -517,9 +582,12 @@ main.addEventListener('change',async event=>{
   try{
     if(input.dataset.answerDomain!==undefined){
       const index=Number(input.dataset.answerDomain);
-      const answers=draft.answers[index];
-      answers[Number(input.dataset.question)]=Number(input.value);
-      draft.values[index]=answers.includes(null)?null:Math.max(...answers);
+      const question=Number(input.dataset.question);
+      if(question===3)draft.followUp[index]=Number(input.value);
+      else{
+        draft.answers[index][question]=Number(input.value);
+        draft.followUp[index]=null;
+      }
       render();
       main.querySelector(`[name="${input.name}"][value="${input.value}"]`)?.focus({preventScroll:true});
     }
