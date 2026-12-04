@@ -61,3 +61,5 @@ Nieuwe back-ups zijn lokaal versleuteld met AES-256-GCM. De sleutel is afgeleid 
 ### Eigen webadres
 
 De huidige GitHub Pages-site heeft nog geen eigen domein. Scheiding van andere sites op hetzelfde GitHub Pages-hostname vereist een eigen domein of subdomein. De overstap vereist een werkende versleutelde back-up vóór de domeinwijziging, een aangepaste CORS-origin in de Edge Functions en heractivering van push op het nieuwe webadres. Houd het oude adres beschikbaar tot lokale gegevens zijn overgezet. Verwijder daarna oude lokale browsergegevens pas na verificatie van de teruggezette back-up.
+
+Gebruik **Instellingen → Gegevens en privacy → Gegevens wissen → Registraties wissen** om opnieuw te beginnen. Dit wist checks, notities, herstelmomenten en privéwerkblokken op het toestel en verwijdert checks en herstelmomenten uit de gekoppelde cloudopslag. Instellingen, het als-dan-plan, het account en de meldingsinstellingen blijven behouden. De app kan losse testinvoer niet automatisch herkennen. Kies deze optie alleen als je alle registraties weg wilt doen.

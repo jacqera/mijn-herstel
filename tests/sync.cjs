@@ -89,6 +89,20 @@ const { chromium, devices } = require('playwright');
       },{},{timeout:20000});
       console.log('Geslaagd: Web Push via dienst ontvangen door Chromium.');
     }else console.log('Web Push in Chromium: '+pushStatus);
+    await page.getByText('Gegevens wissen',{exact:true}).click();
+    await page.getByRole('button',{name:'Registraties wissen',exact:true}).click();
+    await page.getByText('Registraties gewist.',{exact:false}).waitFor();
+    assert.ok(await page.evaluate(()=>localStorage.getItem('mh-session')));
+    const remaining=await page.evaluate(async()=>{
+      const config=await import('./config.js');
+      const session=JSON.parse(localStorage.getItem('mh-session'));
+      const response=await fetch(config.backend+'/rest/v1/herstel_entries?select=kind&kind=in.(check,exercise)',{
+        headers:{apikey:config.key,Authorization:'Bearer '+session.access_token}
+      });
+      return response.json();
+    });
+    assert.deepEqual(remaining,[]);
+    await page.getByText('Gegevens wissen',{exact:true}).click();
     await page.getByRole('button',{name:'Mijn gegevens wissen'}).click();
     await page.getByText('Gegevens gewist.').waitFor({timeout:16000});
     activated=false;

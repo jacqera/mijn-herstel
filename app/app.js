@@ -2,7 +2,7 @@ import {encryptBackup,decryptBackup,isEncryptedBackup} from './backup.js';
 import {adjustments,cues,phases,levels,outcomes,cleanWork} from './work.js';
 import {questions,clarification,needsClarification,assess,overall,recoveryPlan} from './check.js';
 import {domains,colors,tones,signs,contexts,exercises} from './content.js';
-import {state,session,persist,add,connect,logbookSyncEnabled,setLogbookSync,sync,api,clearAll,restoreEntries} from './data.js';
+import {state,session,persist,add,connect,logbookSyncEnabled,setLogbookSync,sync,api,clearAll,clearRegistrations,restoreEntries} from './data.js';
 import {vapid} from './config.js';
 
 const main=document.querySelector('main');
@@ -461,7 +461,10 @@ function renderSettings(){
   <p class="muted">Supabase gebruikt een willekeurige gebruikers-ID en verwerkt technische gegevens zoals IP-adres, verzoeklogboeken en sessietokens. Bij meldingen worden ook een pushadres, tijdzone en schema verwerkt. Deze gegevens zijn gepseudonimiseerd.</p>
   <div class="row"><button data-action="sync">${logbookSyncEnabled()?'Nu synchroniseren':'Synchronisatie inschakelen'}</button>${logbookSyncEnabled()?'<button data-action="pause-sync">Synchronisatie stoppen</button>':''}<button data-action="backup">Versleutelde back-up</button><button data-action="import">Back-up terugzetten</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div>
   <p class="muted section-space">Je versleutelde back-up bevat ook notities en privéwerkdagen. Bewaar de wachtwoordzin apart. Bestaande JSON-back-ups kun je nog terugzetten.</p>
-  <button class="danger" data-action="delete">Mijn gegevens wissen</button></section>
+  <details><summary>Gegevens wissen</summary>
+  <p class="muted">Gebruik Registraties wissen om opnieuw te beginnen. Dit wist alle checks, notities, herstelmomenten en privéwerkblokken. Je instellingen, als-dan-plan en meldingen blijven bewaard.</p>
+  <div class="row"><button class="danger" data-action="clear-registrations">Registraties wissen</button>
+  <button class="danger" data-action="delete">Mijn gegevens wissen</button></div></details></section>
   <section class="card"><h2>Over Mijn Herstel</h2><p>Een hulpmiddel om signalen te herkennen. Bespreek aanhoudende, verergerende of nieuwe klachten met je huisarts of behandelaar.</p>
   ${installPrompt?'<button data-action="install">App installeren</button>':'<p class="muted">Open de app in Chrome op Android. Kies in het menu ‘App installeren’ of ‘Toevoegen aan startscherm’.</p>'}</section>`;
 }
@@ -710,6 +713,18 @@ const actions={
     download('werkoverzicht.txt','text/plain;charset=utf-8','Aanpassingen die mij hielpen bij het werk\n\n'+selected.map(i=>'- '+adjustments[i]).join('\n')+'\n');
   },
   import(){document.querySelector('#backup-file').click();},
+  async 'clear-registrations'(){
+    if(session&&!navigator.onLine)throw new Error('Maak verbinding om ook eerder gesynchroniseerde registraties te wissen.');
+    if(!confirm('Alle checks, notities, herstelmomenten en privéwerkblokken definitief wissen? Eerder gesynchroniseerde registraties worden ook uit de gekoppelde opslag gewist. Je instellingen en meldingen blijven bewaard.'))return;
+    await clearRegistrations();
+    draft=newDraft();
+    activity=null;
+    workId=null;
+    workFollowup=false;
+    sharedAdjustments=[];
+    render();
+    inform('Registraties gewist. Je instellingen en meldingen zijn bewaard.');
+  },
   async delete(){
     if(!confirm('Alle registraties en instellingen definitief wissen op dit toestel en in de gekoppelde cloudopslag?'))return;
     if(session&&!navigator.onLine)throw new Error('Maak eerst verbinding om ook de cloudgegevens te wissen.');

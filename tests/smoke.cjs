@@ -104,7 +104,15 @@ const { chromium, devices } = require('playwright');
     const envelope=await fs.readFile(backupPath,'utf8');
     assert.match(envelope,/mijn-herstel-versleuteld/);
     assert.doesNotMatch(envelope,/Synthetische test|entries|werkplek|outcome/);
-    await page.getByRole('button',{name:'Mijn gegevens wissen'}).click();
+    await page.getByText('Gegevens wissen',{exact:true}).click();
+    await page.getByRole('button',{name:'Registraties wissen',exact:true}).click();
+    await page.getByText('Registraties gewist.',{exact:false}).waitFor();
+    assert.equal(await page.getByLabel('Thema').inputValue(),'dark');
+    assert.equal(await page.getByLabel('Van',{exact:true}).inputValue(),'10:15');
+    const cleared=await page.evaluate(()=>JSON.parse(localStorage.getItem('mijn-herstel-v1')));
+    assert.equal(cleared.entries.filter(item=>item.kind==='check'||item.kind==='exercise').length,0);
+    assert.deepEqual(cleared.work.blocks,[]);
+    assert.ok(cleared.work.plan);
     await page.locator('#backup-file').setInputFiles(backupPath);
     await page.getByLabel('Wachtwoordzin',{exact:true}).fill('verkeerde wachtwoordzin');
     await page.getByRole('dialog').getByRole('button',{name:'Verder'}).click();
@@ -146,6 +154,11 @@ const { chromium, devices } = require('playwright');
     await page.getByRole('button',{name:'Dit gebied overslaan'}).click();
     await page.getByRole('button',{name:'Dit gebied overslaan'}).click();
     assert.deepEqual(await page.locator('.review-card .result-chip').allTextContents(),['Oranje','Open','Open']);
+    const colors=await page.locator('.review-card .zone-amber').evaluate(card=>({
+      surface:getComputedStyle(card).backgroundColor,badge:getComputedStyle(card.querySelector('.result-chip')).backgroundColor
+    }));
+    assert.equal(colors.surface,await page.locator('.review-card').evaluate(card=>getComputedStyle(card).backgroundColor));
+    assert.equal(colors.badge,'rgb(255, 140, 0)');
     await page.getByRole('button',{name:'Check opslaan'}).click();
     assert.deepEqual(await page.locator('.overview-list .result-chip').allTextContents(),['Oranje','Open','Open']);
     assert.deepEqual(errors,[]);

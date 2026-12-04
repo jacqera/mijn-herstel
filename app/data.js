@@ -91,6 +91,19 @@ async function runSync() {
   persist();
   return true;
 }
+export async function clearRegistrations() {
+  deleting=true;
+  try {
+    if(syncing)await syncing.catch(()=>{});
+    if(session)await api('/rest/v1/herstel_entries?kind=in.(check,exercise)',{method:'DELETE'});
+    const entries=state.entries.filter(entry=>!['check','exercise'].includes(entry.kind));
+    const remaining=new Set(entries.map(entry=>entry.id));
+    const next={...state,entries,pending:state.pending.filter(id=>remaining.has(id))};
+    if(state.work)next.work={...state.work,blocks:[]};
+    localStorage.setItem(storageKey,JSON.stringify(next));
+    state=next;
+  } finally {deleting=false;}
+}
 export async function clearAll() {
   deleting=true;
   try {
