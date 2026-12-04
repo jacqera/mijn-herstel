@@ -12,7 +12,8 @@ const days=['Zo','Ma','Di','Wo','Do','Vr','Za'];
 const dayTypes=['Vrije dag','Werkdag','Hersteldag'];
 const defaults={theme:'auto',rule:'max',work:[1,2,3,4,5],recover:true,overrides:{},signs,
   reminders:{enabled:false,start:'09:00',end:'20:00',interval:90,work:true,free:true,recovery:true,daily:true,pausedUntil:0}};
-let draft={values:[null,null,null],contexts:[],note:'',expanded:false};
+const newDraft=()=>({values:[null,null,null],answers:domains.map(()=>[null,null]),manual:false,contexts:[],note:'',expanded:false});
+let draft=newDraft();
 let range='week';
 let activity=null;
 let toastTimer;
@@ -58,8 +59,8 @@ function synchronize(){
 }
 function storeSettings(patch){
   const next={...settings(),...patch};
-  const {reminders,theme,signs:localSigns,...cloud}=next;
-  state.settings={theme,reminders,signs:localSigns};
+  const {reminders,reminderDraft,theme,signs:localSigns,...cloud}=next;
+  state.settings={theme,reminders,reminderDraft,signs:localSigns};
   add('preferences',cloud);
   synchronize();
   render();
@@ -86,13 +87,35 @@ function routine(level){
   const ids=level===2?['pillow','quiet','back','quiet','jaw']:level===1||dayType()===2?['shoulders','motion','back','screen','jaw']:['shoulders','walk','back','quiet','jaw'];
   return `<section class="card section-space"><h2>Ruimte voor herstel</h2><p class="muted">Kies een moment als het uitkomt.</p><ul class="routine">${slots.map((slot,i)=>`<li><span>${slot}</span><button data-action="exercise" data-id="${ids[i]}">${exercises.find(e=>e[0]===ids[i])[1]}</button></li>`).join('')}</ul></section>`;
 }
+const checkQuestions=[
+  [
+    ['Hoe voelen je spieren en je rug?', ['Zoals gewoonlijk','Meer spanning of pijn','Veel meer spanning of pijn']],
+    ['Hoe voelt je lichamelijke energie?', ['Genoeg voor wat ik doe','Ik word sneller moe','Ik heb nu rust nodig']]
+  ],[
+    ['Hoe goed lukt het je om je aandacht erbij te houden?', ['Zoals gewoonlijk','Met meer moeite','Nauwelijks']],
+    ['Hoe komen geluiden en andere prikkels binnen?', ['Goed te verdragen','Ze komen sterker binnen','Het is me te veel']]
+  ],[
+    ['Hoeveel ruimte heb je voor kleine tegenslagen?', ['Genoeg','Ik raak sneller geraakt of geïrriteerd','Er kan weinig meer bij']],
+    ['Hoe voelen je emoties op dit moment?', ['Hanteerbaar','De spanning neemt toe','Ik voel me overspoeld']]
+  ]
+];
+function guidedCheck(){
+  return domains.map((domain,i)=>`<section class="check-row" aria-labelledby="guided-${i}">
+    <div class="row spread"><h3 id="guided-${i}">${domain}</h3>
+    ${draft.values[i]===null?'':`<span class="result-chip ${tones[draft.values[i]]}">${colors[draft.values[i]]}</span>`}</div>
+    ${checkQuestions[i].map(([question,labels],j)=>`<fieldset class="question"><legend>${question}</legend><div class="answer-grid">
+    ${labels.map((label,k)=>`<label class="answer"><input type="radio" name="answer-${i}-${j}" data-answer-domain="${i}" data-question="${j}" value="${k}"${checked(draft.answers[i][j]===k)}><span>${label}</span></label>`).join('')}
+    </div></fieldset>`).join('')}</section>`).join('');
+}
 function renderToday(){
   const last=lastCheck();
   const level=last?adviceLevel(last.payload.values):null;
   const suggestion=advice[level??0];
   return head('Vandaag','Hoe gaat het op dit moment?',headingDate.format(new Date()))+`
     <div class="columns"><section class="card"><div class="row spread"><h2>Stoplichtcheck</h2><small>${last?'Laatste '+dateTime.format(dateOf(last)).split(', ').at(-1):'Ongeveer 30 seconden'}</small></div>
-    ${checkRows(draft.values,'check',true)}
+    <div class="row check-mode"><button type="button" data-action="check-mode">${draft.manual?'Vragen beantwoorden':'Zelf de kleuren kiezen'}</button></div>
+    ${draft.manual?checkRows(draft.values,'check',true):'<p class="muted">Vergelijk met wat voor jou gebruikelijk is.</p>'+guidedCheck()}
+    ${draft.manual?'':'<p class="muted rule-note">Per onderdeel bepaalt het zwaarste antwoord de kleur.</p>'}
     <details id="context" ${draft.expanded?'open':''}><summary>Omstandigheden en notitie <small>(optioneel)</small></summary>
     <div class="row">${contexts.map((item,i)=>`<label class="tag"><input type="checkbox" data-context="${i}"${checked(draft.contexts.includes(item))}> ${item}</label>`).join('')}</div>
     <label class="field">Korte notitie <small>Blijft op dit toestel. Laat namen en andere herkenbare gegevens weg.</small><textarea id="note" maxlength="400">${esc(draft.note)}</textarea></label></details>
@@ -214,16 +237,24 @@ function renderInsights(){
   <div class="row section-space"><button data-action="pdf">PDF / afdrukken</button><button data-action="csv">CSV downloaden</button></div></section>`;
 }
 function notificationSettings(prefs){
-  const r=prefs.reminders;
+  const r={...prefs.reminders,...prefs.reminderDraft};
+  const active=prefs.reminders.enabled;
+  const supported=Boolean(vapid&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window);
+  const blocked=supported&&Notification.permission==='denied';
+  const notice=!supported?'Open de geïnstalleerde app of deze site in Chrome op Android om meldingen aan te zetten.':
+    blocked?'Meldingen zijn geblokkeerd. Sta ze toe in de site-instellingen van Chrome en controleer ook de Android-meldingsinstellingen.':
+    !session?'Sla hieronder alvast je tijden op. Voor meldingen bij een gesloten app is eenmalige activering van synchronisatie nodig.':
+    active?'Dit toestel is aangemeld voor herinneringen. Controleer de aflevering met een testmelding.':
+    'Zet meldingen aan en geef Chrome toestemming. De melding kan ook verschijnen wanneer de app gesloten is.';
   return `<section class="card"><h2>Herinneringen</h2>
-  <p class="muted">${vapid?'Web Push kan herinneren terwijl de app gesloten is. Aflevering hangt af van Android, je browser en de verbinding.':'De pushdienst is nog niet beschikbaar.'} De meldingstekst is algemeen.</p>
+  <div class="reminder-state"><strong>${active?'Meldingen ingesteld':'Meldingen staan uit'}</strong><p>${notice}</p>${!session?'<button type="button" data-action="sync">Synchronisatie voor meldingen activeren</button>':''}</div>
   <form id="reminder-form">
   <div class="row"><label class="field">Van<input name="start" type="time" value="${esc(r.start)}" required></label>
   <label class="field">Tot<input name="end" type="time" value="${esc(r.end)}" required></label>
   <label class="field">Interval in minuten<input name="interval" type="number" min="30" max="360" value="${r.interval}" required></label></div>
   <div class="row">${[['work','Werkdagen'],['free','Vrije dagen'],['recovery','Hersteldagen'],['daily','Ook herstelmoment']].map(([key,label])=>`<label class="tag"><input name="${key}" type="checkbox"${checked(r[key])}> ${label}</label>`).join('')}</div>
-  <div class="row section-space"><button type="submit"${!vapid?' disabled':''}>${r.enabled?'Schema opslaan':'Meldingen inschakelen'}</button>
-  ${r.enabled?'<button type="button" data-action="push-test">Testmelding</button><button type="button" data-action="snooze">30 min uitstellen</button><button type="button" data-action="pause">Tot morgen pauzeren</button><button type="button" data-action="push-off">Uitschakelen</button>':''}</div></form>
+  <div class="row section-space"><button type="submit" class="primary">${!session||!supported||blocked?'Schema lokaal opslaan':active?'Schema opslaan':'Meldingen inschakelen'}</button>
+  ${active?'<button type="button" data-action="push-test">Testmelding</button><button type="button" data-action="snooze">30 min uitstellen</button><button type="button" data-action="pause">Tot morgen pauzeren</button><button type="button" data-action="push-off">Uitschakelen</button>':''}</div></form>
   ${r.pausedUntil>Date.now()?`<p>Gepauzeerd tot ${dateTime.format(new Date(r.pausedUntil))}. <button data-action="resume">Hervatten</button></p>`:''}</section>`;
 }
 function renderSettings(){
@@ -267,7 +298,7 @@ function render(){
   updateStatus();
 }
 function navigate(page){
-  if(location.hash==='#'+page){render();window.scrollTo(0,0);main.focus({preventScroll:true});}
+  if(location.hash==='#'+page){render();main.scrollTo(0,0);main.focus({preventScroll:true});}
   else location.hash=page;
 }
 function tick(){
@@ -352,6 +383,7 @@ async function setPush(patch,enable=false){
     await sub.unsubscribe();
   }
   state.settings.reminders=next;
+  if(Object.hasOwn(patch,'start'))delete state.settings.reminderDraft;
   persist();
   reminderDirty=false;
   localStorage.removeItem(scheduleKey);
@@ -381,13 +413,19 @@ function validateBackup(data){
   });
 }
 const actions={
+  'check-mode'(){
+    draft.manual=!draft.manual;
+    if(!draft.manual)draft.values=draft.answers.map(answers=>answers.includes(null)?null:Math.max(...answers));
+    render();
+    main.querySelector('[data-action="check-mode"]')?.focus({preventScroll:true});
+  },
   check(button){draft.values[button.dataset.domain]=Number(button.dataset.color);render();},
   'after-color'(button){activity.values[button.dataset.domain]=Number(button.dataset.color);render();},
   'save-check'(){
     if(draft.values.includes(null))return;
     add('check',{values:[...draft.values],contexts:[...draft.contexts],note:draft.note.trim(),day:dayType()});
-    draft={values:[null,null,null],contexts:[],note:'',expanded:false};
-    render();synchronize();inform('Check opgeslagen.');
+    draft=newDraft();
+    render();main.scrollTo(0,0);synchronize();inform('Check opgeslagen.');
   },
   exercise(button){
     if(activity){navigate('herstel');inform('Er staat al een herstelmoment open.');return;}
@@ -438,7 +476,7 @@ const actions={
     await (await worker?.pushManager.getSubscription())?.unsubscribe().catch(()=>{});
     localStorage.removeItem(scheduleKey);
     reminderDirty=false;
-    draft={values:[null,null,null],contexts:[],note:'',expanded:false};
+    draft=newDraft();
     activity=null;render();inform('Gegevens gewist.');
   },
   async install(){await installPrompt?.prompt();installPrompt=null;render();},
@@ -477,6 +515,14 @@ main.addEventListener('input',event=>{
 main.addEventListener('change',async event=>{
   const input=event.target;
   try{
+    if(input.dataset.answerDomain!==undefined){
+      const index=Number(input.dataset.answerDomain);
+      const answers=draft.answers[index];
+      answers[Number(input.dataset.question)]=Number(input.value);
+      draft.values[index]=answers.includes(null)?null:Math.max(...answers);
+      render();
+      main.querySelector(`[name="${input.name}"][value="${input.value}"]`)?.focus({preventScroll:true});
+    }
     if(input.dataset.context!==undefined)draft.contexts=contexts.filter((_,i)=>main.querySelector('[data-context="'+i+'"]').checked);
     if(input.id==='theme'){state.settings.theme=input.value;persist();render();}
     if(input.id==='rule')storeSettings({rule:input.value});
@@ -516,13 +562,22 @@ main.addEventListener('submit',async event=>{
         const start=form.get('start');
         const end=form.get('end');
         if(start>=end)throw new Error('Kies een eindtijd na de begintijd.');
-        await setPush({enabled:true,start,end,interval:Number(form.get('interval')),work:form.has('work'),free:form.has('free'),recovery:form.has('recovery'),daily:form.has('daily')},!settings().reminders.enabled);
+        const patch={start,end,interval:Number(form.get('interval')),work:form.has('work'),free:form.has('free'),recovery:form.has('recovery'),daily:form.has('daily')};
+        if(!patch.work&&!patch.free&&!patch.recovery)throw new Error('Kies minstens één soort dag voor je herinneringen.');
+        state.settings.reminderDraft=patch;
+        persist();
+        if(!session||!vapid||!('PushManager' in window)||!('Notification' in window)||Notification.permission==='denied'||!navigator.onLine){
+          render();
+          inform('Schema op dit toestel opgeslagen. De meldingsstatus is niet gewijzigd.');
+          return;
+        }
+        await setPush({...patch,enabled:true},!settings().reminders.enabled);
         inform('Meldingsschema opgeslagen.');
       }finally{busy=false;}
     }
   }catch(error){inform(error.message);}
 });
-window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0);main.focus({preventScroll:true});});
+window.addEventListener('hashchange',()=>{render();main.scrollTo(0,0);main.focus({preventScroll:true});});
 window.addEventListener('online',()=>{
   synchronize();
   if(reminderDirty||localStorage.getItem(scheduleKey))reminderRefresh();

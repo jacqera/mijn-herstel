@@ -37,6 +37,7 @@ const { chromium, devices } = require('playwright');
     await page.getByRole('link',{name:'Vandaag'}).click();
     offline=true;
     await context.setOffline(true);
+    await page.getByRole('button',{name:'Zelf de kleuren kiezen'}).click();
     for(const domain of ['Lichamelijk','Mentaal','Emotioneel']){
       await page.getByRole('group',{name:domain}).getByRole('button',{name:'Oranje'}).click();
     }

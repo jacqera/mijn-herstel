@@ -18,9 +18,10 @@ const { chromium, devices } = require('playwright');
     })));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await page.getByRole('button',{name:'Check opslaan'}).isDisabled(), true);
-    await page.getByRole('group',{name:'Lichamelijk'}).getByRole('button',{name:'Rood'}).click();
-    await page.getByRole('group',{name:'Mentaal'}).getByRole('button',{name:'Oranje'}).click();
-    await page.getByRole('group',{name:'Emotioneel'}).getByRole('button',{name:'Groen'}).click();
+    for(const [domain,question,value] of [[0,0,2],[0,1,0],[1,0,0],[1,1,1],[2,0,0],[2,1,0]]){
+      await page.locator(`[name="answer-${domain}-${question}"][value="${value}"]`).check();
+    }
+    assert.deepEqual(await page.locator('.result-chip').allTextContents(),['Rood','Oranje','Groen']);
     await page.getByText('Omstandigheden en notitie').click();
     await page.getByLabel('Korte notitie').fill('Synthetische test');
     await page.getByRole('checkbox',{name:'Werk',exact:true}).check();
@@ -49,12 +50,17 @@ const { chromium, devices } = require('playwright');
     await page.getByRole('heading',{name:'Inzicht',exact:true}).waitFor();
     await page.getByText('Offline',{exact:true}).waitFor();
     await page.getByRole('link',{name:'Vandaag'}).click();
+    await page.getByRole('button',{name:'Zelf de kleuren kiezen'}).click();
     for(const domain of ['Lichamelijk','Mentaal','Emotioneel']){
       await page.getByRole('group',{name:domain}).getByRole('button',{name:'Groen'}).click();
     }
     await page.getByRole('button',{name:'Check opslaan'}).click();
     await page.getByRole('heading',{name:'Neem alvast een korte pauze'}).waitFor();
     await page.getByRole('link',{name:'Instellingen'}).click();
+    await page.getByLabel('Van',{exact:true}).fill('10:15');
+    await page.getByRole('button',{name:'Schema lokaal opslaan'}).click();
+    await page.reload();
+    assert.equal(await page.getByLabel('Van',{exact:true}).inputValue(),'10:15');
     await page.getByLabel('Thema').selectOption('dark');
     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
     const [backup]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'JSON-back-up'}).click()]);
