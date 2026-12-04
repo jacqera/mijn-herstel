@@ -20,6 +20,8 @@ try{
   }
   assert.equal((await activate(codes[0])).status,403);
   const [a,b]=tokens;
+  const networkSchema=await fetch(backend+'/rest/v1/http_request_queue',{headers:{apikey:key,Authorization:'Bearer '+a,'Accept-Profile':'net'}});
+  assert.ok(networkSchema.status>=400);
   const entry={id:randomUUID(),kind:'check',payload:{values:[0,1,2],contexts:[],day:0}};
   const insert=body=>call('/rest/v1/herstel_entries',{token:a,method:'POST',body});
   const own=await insert(entry);

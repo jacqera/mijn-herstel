@@ -38,6 +38,15 @@ function slots(now:Date,s:Schedule){
   if(s.pausedUntil>Date.now()-3*60000&&s.pausedUntil<=Date.now()&&current>=start&&current<=end)due.push(day+':resume:'+s.pausedUntil);
   return due.slice(0,1);
 }
+async function validSchedule(req:Request,secret:string){
+  const minute=req.headers.get('x-herstel-minute')??'';
+  const signature=req.headers.get('x-herstel-cron')??'';
+  if(!/^\d+$/.test(minute)||Math.abs(Math.floor(Date.now()/60000)-Number(minute))>1||!/^[a-f0-9]{64}$/.test(signature))return false;
+  const encoder=new TextEncoder();
+  const key=await crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+  const bytes=Uint8Array.from(signature.match(/../g)!,part=>parseInt(part,16));
+  return crypto.subtle.verify('HMAC',key,bytes,encoder.encode(minute));
+}
 async function send(row:Row){
   if(!safeSubscription(row))return false;
   try{
@@ -65,7 +74,7 @@ Deno.serve(async req=>{
   }
   const {data:secrets}=await db.rpc('herstel_push_secrets');
   if(!secrets?.herstel_vapid_private)return reply(503,{message:'Push nog niet beschikbaar.'});
-  if(scheduled&&req.headers.get('x-herstel-cron')!==secrets.herstel_cron_token)return reply(401,{message:'Ongeldig verzoek.'});
+  if(scheduled&&!await validSchedule(req,secrets.herstel_cron_token))return reply(401,{message:'Ongeldig verzoek.'});
   webpush.setVapidDetails('https://jacqera.github.io/mijn-herstel/',secrets.herstel_vapid_public,secrets.herstel_vapid_private);
   if(!scheduled){
     const {endpoint}=await req.json().catch(()=>({}));

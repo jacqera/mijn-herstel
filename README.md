@@ -26,7 +26,7 @@ Een code kan maar één keer worden gebruikt. De browsersessie blijft op dat toe
 
 ## Web Push
 
-De browser legt na toestemming een abonnement vast. Supabase Cron roept iedere minuut een geauthenticeerde Edge Function aan. Het schema gebruikt de tijdzone van het toestel en houdt rekening met werk-, vrije en hersteldagen, het tijdvenster, pauzeren en uitstellen. De server verstuurt per gepland slot maximaal één melding. Een service worker toont op Android een algemene tekst. Dagelijkse ondersteuning kan als afzonderlijk herstelmoment worden ingepland. De frontend heeft geen achtergrondtimer nodig voor herinneringen.
+De browser legt na toestemming een abonnement vast. Supabase Cron roept iedere minuut een met HMAC en een korte geldigheidsduur beveiligde Edge Function aan. Het schema gebruikt de tijdzone van het toestel en houdt rekening met werk-, vrije en hersteldagen, het tijdvenster, pauzeren en uitstellen. De server verstuurt per gepland slot maximaal één melding. Een service worker toont op Android een algemene tekst. Dagelijkse ondersteuning kan als afzonderlijk herstelmoment worden ingepland. De frontend heeft geen achtergrondtimer nodig voor herinneringen.
 
 `supabase/schema.sql`, `supabase/account.sql`, `supabase/network-access.sql`, `supabase/authorized-accounts.sql` en `supabase/cron.sql` leggen de inrichting vast. De Edge Functions staan in `supabase/functions/`. Gebruik Supabase Vault voor de VAPID- en Cron-geheimen. Plaats uitsluitend een hash van een willekeurige activeringscode in `herstel_activation`. Houd de projectspecifieke originlijst van beide functies bij als een domein wijzigt. De domeinen voor pushbestemmingen zijn beperkt tot de toegestane aanbieders. Chrome voor Android gebruikt FCM.
 
