@@ -50,9 +50,9 @@ De acties sluiten aan bij signalen herkennen, vroeg aanpassen, taken verdelen en
 - [Royal College of Occupational Therapists, managing energy](https://www.rcot.co.uk/learn-about-occupational-therapy/ot-advice/lift-up/energy)
 
 
-### Privéwerkdag en gegevensscheiding
+### Werkdag en herstel
 
-Op Vandaag opent **Privéwerkdag** een lokaal overzicht. Een werkblok kun je achteraf opslaan met alleen hoe het na het werk ging. Een andere datum, aanpassing, meting tijdens of vóór het werk en ochtendcheck zijn optioneel. Je kunt één aanpassing registreren en een persoonlijk als-dan-plan bewaren. Het werkoverzicht bevat alleen de expliciet gekozen aanpassingen die als behulpzaam zijn gemarkeerd. Het toont een voorbeeld en downloadt een tekstbestand. Datums, scores, stoplichtkleuren, signalen en notities staan buiten dit bestand.
+Op Vandaag opent **Werkdag en herstel** een lokaal overzicht. Een werkblok kun je achteraf opslaan met alleen hoe het na het werk ging. Een andere datum, aanpassing, meting tijdens of vóór het werk en ochtendcheck zijn optioneel. Je kunt één aanpassing registreren en een persoonlijk als-dan-plan bewaren. Het werkoverzicht bevat alleen de expliciet gekozen aanpassingen die als behulpzaam zijn gemarkeerd. Het toont een voorbeeld en downloadt een tekstbestand. Datums, scores, stoplichtkleuren, signalen en notities staan buiten dit bestand.
 
 Een Supabase-account voor herinneringen schakelt het synchroniseren van het logboek niet in. Bij bestaande accounts blijft de eerdere keuze geldig. Uitschakelen stopt nieuwe synchronisaties. Gegevens die eerder zijn gesynchroniseerd blijven op de server tot het account wordt gewist. Het verwerken van werkdaggegevens is lokaal, ook bij ingeschakelde logboeksynchronisatie.
 
@@ -62,4 +62,6 @@ Nieuwe back-ups zijn lokaal versleuteld met AES-256-GCM. De sleutel is afgeleid 
 
 De huidige GitHub Pages-site heeft nog geen eigen domein. Scheiding van andere sites op hetzelfde GitHub Pages-hostname vereist een eigen domein of subdomein. De overstap vereist een werkende versleutelde back-up vóór de domeinwijziging, een aangepaste CORS-origin in de Edge Functions en heractivering van push op het nieuwe webadres. Houd het oude adres beschikbaar tot lokale gegevens zijn overgezet. Verwijder daarna oude lokale browsergegevens pas na verificatie van de teruggezette back-up.
 
-Gebruik **Instellingen → Gegevens en privacy → Gegevens wissen → Registraties wissen** om opnieuw te beginnen. Dit wist checks, notities, herstelmomenten en privéwerkblokken op het toestel en verwijdert checks en herstelmomenten uit de gekoppelde cloudopslag. Instellingen, het als-dan-plan, het account en de meldingsinstellingen blijven behouden. De app kan losse testinvoer niet automatisch herkennen. Kies deze optie alleen als je alle registraties weg wilt doen.
+Gebruik **Instellingen → Gegevens en privacy → Gegevens wissen → Registraties wissen** om opnieuw te beginnen. Dit wist checks, notities, herstelmomenten, werkblokken en dagregistraties op het toestel en verwijdert checks en herstelmomenten uit de gekoppelde cloudopslag. Instellingen, het als-dan-plan, het account en de meldingsinstellingen blijven behouden. De app kan losse testinvoer niet automatisch herkennen. Kies deze optie alleen als je alle registraties weg wilt doen.
+
+Onder **Werkdag en herstel** staan ook aparte dagregistraties **Na mijn werkdag** en **Op mijn hersteldag**. Kies per datum wat je ervaart, eventueel hoe de dag verliep en een korte aantekening. Eerdere registraties kun je bekijken of bijwerken. Deze gegevens zijn uitsluitend lokaal, gaan mee in een versleutelde back-up en komen niet in het deelbare werkoverzicht.

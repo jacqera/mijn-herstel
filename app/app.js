@@ -1,5 +1,5 @@
 import {encryptBackup,decryptBackup,isEncryptedBackup} from './backup.js';
-import {adjustments,cues,phases,levels,outcomes,cleanWork} from './work.js';
+import {adjustments,cues,phases,levels,outcomes,cleanWork,dayReflectionTypes,daySignals,dayTrajectories,reflectionKey} from './work.js';
 import {questions,clarification,needsClarification,assess,overall,recoveryPlan} from './check.js';
 import {domains,colors,tones,signs,contexts,exercises} from './content.js';
 import {state,session,persist,add,connect,logbookSyncEnabled,setLogbookSync,sync,api,clearAll,clearRegistrations,restoreEntries} from './data.js';
@@ -24,6 +24,7 @@ let installPrompt;
 let route;
 let workId=null;
 let workFollowup=false;
+let reflection=null;
 let sharedAdjustments=[];
 let busy=false;
 let reminderDirty=false;
@@ -146,7 +147,7 @@ function homeCheck(){
   ${last?'':`<div class="today-grid"><section class="card overview-card"><div class="row spread"><h2>Laatste check</h2><small>Vandaag nog geen check</small></div>${overviewList(values)}</section></div>`}
   ${additionalSupport(values,conditions)}
   ${pendingWorkFollowup()}
-  <section class="card work-link"><div><h2>Privéwerkdag</h2><p class="muted">${workPlan&&dayType()===1&&level!==2?`Mijn plan: ${cues[workPlan.cue].toLowerCase()} → ${adjustments[workPlan.adjustment].toLowerCase()}.`:'Volg wat op een werkdag haalbaar blijft.'}</p></div><button data-action="open-work">Open werkdag</button></section>
+  <section class="card work-link"><div><h2>Werkdag en herstel</h2><p class="muted">${workPlan&&dayType()===1&&level!==2?`Mijn plan: ${cues[workPlan.cue].toLowerCase()} → ${adjustments[workPlan.adjustment].toLowerCase()}.`:'Leg vast hoe het na werk gaat of hoe je hersteldag verloopt.'}</p></div><button data-action="open-work">Open werkdag en herstel</button></section>
   <section class="card day-card"><label class="field">Soort dag<select id="day-kind">${dayTypes.map((name,i)=>`<option value="${i}"${selected(i,dayType())}>${name}</option>`).join('')}</select></label></section>
   ${routine(level)}`;
 }
@@ -379,8 +380,37 @@ function workComparison({levels:recordedLevels}){
   const label=difference===0?'ongeveer dezelfde belasting':difference>0?'meer belasting':'minder belasting';
   return `<p class="work-preview">De volgende ochtend noteerde je <strong>${label}</strong> dan ${reference.label}.</p>`;
 }
+function renderReflection(work){
+  const entry=work.reflections.find(item=>reflectionKey(item)===reflectionKey(reflection));
+  const title=dayReflectionTypes[reflection.kind];
+  return head(title,'Kies wat je op deze dag hebt gemerkt.')+`
+    <form class="card" id="day-reflection">
+      <label class="field">Datum<input name="reflection-date" type="date" required max="${today()}" value="${reflection.date}"></label>
+      <fieldset><legend>Wat merk je?</legend><div class="row">
+      ${daySignals.map((label,i)=>`<label class="tag"><input name="day-signal" type="checkbox" value="${i}"${checked(entry?.signals.includes(i))}> ${label}</label>`).join('')}
+      </div></fieldset>
+      <label class="field">Hoe verliep het?${reflection.kind==='work'?'<small>Denk aan de uren nadat je stopte met werken.</small>':''}
+        <select name="day-trajectory">${optionList(dayTrajectories,entry?.trajectory,'Kies eventueel wat past')}</select></label>
+      <label class="field">${reflection.kind==='recovery'?'Wat gaf ruimte of kostte energie?':'Wat merkte je na het werk?'}
+        <small>Optioneel. Je aantekening blijft op dit toestel.</small><textarea name="day-note" maxlength="400">${esc(entry?.note)}</textarea></label>
+      <div class="row"><button class="primary">Dag opslaan</button>
+        <button type="button" data-action="close-reflection">Terug</button>
+        ${entry?'<button type="button" class="danger" data-action="delete-reflection">Deze dagregistratie wissen</button>':''}</div>
+    </form>`;
+}
+function dayReflections(work){
+  return `<section class="card"><h2>Dagregistraties</h2>
+  <div class="row"><button class="primary" data-action="open-reflection" data-kind="work">Na mijn werkdag</button>
+    <button data-action="open-reflection" data-kind="recovery">Op mijn hersteldag</button></div>
+  ${work.reflections.length?`<details class="section-space"><summary>Eerdere dagregistraties (${work.reflections.length})</summary>
+     <ul class="routine">${work.reflections.map(item=>`<li><div><strong>${dayReflectionTypes[item.kind]}</strong><br><small>${item.date}</small>
+       ${item.signals.length?`<p>${item.signals.map(i=>daySignals[i]).join(' · ')}</p>`:''}</div>
+       <button data-action="open-reflection" data-kind="${item.kind}" data-date="${item.date}">Bekijken</button></li>`).join('')}</ul></details>`:''}</section>`;
+}
 function renderWork(){
-  const {blocks,plan}=cleanWork(state.work);
+  const work=cleanWork(state.work);
+  const {blocks,plan}=work;
+  if(reflection)return renderReflection(work);
   const block=blocks.find(b=>b.id===workId);
   const reference=block?workReference(block.levels):null;
   const phaseField=i=>`<label class="field">${phases[i]}<select name="phase-${i}">${optionList(levels,block?.levels[i])}</select></label>`;
@@ -391,8 +421,9 @@ function renderWork(){
     <div class="row"><button class="primary">Ochtendcheck opslaan</button><button type="button" data-action="cancel-work-follow-up">Terug</button></div></form></section>`;
   const helped=adjustments.map((_,i)=>i).filter(i=>blocks.some(b=>b.adjustment===i&&b.outcome===0));
   const preview=helped.filter(i=>sharedAdjustments.includes(i));
-  return head('Privéwerkdag','Kijk wat haalbaar was en welke aanpassing hielp.')+`
-  <p class="muted">Je werkdaggegevens blijven in deze browser.</p>
+  return head('Werkdag en herstel','Kijk wat haalbaar was en welke aanpassing hielp.')+`
+  <p class="muted">Je dagregistraties en werkblokken blijven op dit toestel.</p>
+  ${dayReflections(work)}
   <section class="card"><div class="row spread"><h2>Werkblokken</h2><button class="primary" data-action="new-block">Werkblok achteraf invullen</button></div>
   ${blocks.length?`<label class="field">Eerder werkblok<select id="work-block"><option value="">Kies een werkblok</option>
     ${blocks.map((b,i)=>`<option value="${b.id}"${selected(b.id,workId)}>Werkblok ${blocks.length-i} · ${b.date}</option>`).join('')}</select></label>`:'<p class="muted">Vul na je werk in hoe het ging, als je daar ruimte voor hebt.</p>'}
@@ -476,9 +507,9 @@ function renderSettings(){
   <section class="card"><h2>Gegevens en privacy</h2><p>Checks, metingen en weekinstellingen blijven op dit toestel totdat je synchronisatie inschakelt. Notities, aangepaste signalen en de privéwerkdag blijven lokaal. Deel geen namen of andere herkenbare gegevens.</p>
   <p class="muted">Supabase gebruikt een willekeurige gebruikers-ID en verwerkt technische gegevens zoals IP-adres, verzoeklogboeken en sessietokens. Bij meldingen worden ook een pushadres, tijdzone en schema verwerkt. Deze gegevens zijn gepseudonimiseerd.</p>
   <div class="row"><button data-action="sync">${logbookSyncEnabled()?'Nu synchroniseren':'Synchronisatie inschakelen'}</button>${logbookSyncEnabled()?'<button data-action="pause-sync">Synchronisatie stoppen</button>':''}<button data-action="backup">Versleutelde back-up</button><button data-action="import">Back-up terugzetten</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div>
-  <p class="muted section-space">Je versleutelde back-up bevat ook notities en privéwerkdagen. Bewaar de wachtwoordzin apart. Bestaande JSON-back-ups kun je nog terugzetten.</p>
+  <p class="muted section-space">Je versleutelde back-up bevat ook notities, werkblokken en dagregistraties. Bewaar de wachtwoordzin apart. Bestaande JSON-back-ups kun je nog terugzetten.</p>
   <details><summary>Gegevens wissen</summary>
-  <p class="muted">Gebruik Registraties wissen om opnieuw te beginnen. Dit wist alle checks, notities, herstelmomenten en privéwerkblokken. Je instellingen, als-dan-plan en meldingen blijven bewaard.</p>
+  <p class="muted">Gebruik Registraties wissen om opnieuw te beginnen. Dit wist alle checks, notities, herstelmomenten, werkblokken en dagregistraties. Je instellingen, als-dan-plan en meldingen blijven bewaard.</p>
   <div class="row"><button class="danger" data-action="clear-registrations">Registraties wissen</button>
   <button class="danger" data-action="delete">Mijn gegevens wissen</button></div></details></section>
   <section class="card"><h2>Over Mijn Herstel</h2><p>Een hulpmiddel om signalen te herkennen. Bespreek aanhoudende, verergerende of nieuwe klachten met je huisarts of behandelaar.</p>
@@ -684,7 +715,7 @@ const actions={
   },
   async sync(){
     if(!logbookSyncEnabled()){
-      if(!confirm('Synchronisatie inschakelen? Opgeslagen checks en herstelmetingen worden naar jouw persoonlijke ruimte in Supabase gekopieerd. Notities en werkdaggegevens blijven lokaal.'))return;
+      if(!confirm('Synchronisatie inschakelen? Opgeslagen checks en herstelmetingen worden naar jouw persoonlijke ruimte in Supabase gekopieerd. Notities en werkdag- en herstelgegevens blijven lokaal.'))return;
       if(!await activateAccount())return;
       setLogbookSync(true);
     }
@@ -704,8 +735,23 @@ const actions={
     const encrypted=await encryptBackup(data,password);
     download('mijn-herstel-backup.versleuteld.json','application/json',JSON.stringify(encrypted));
   },
-  'open-work'(){workFollowup=false;navigate('werkdag');},
+  'open-work'(){workFollowup=false;reflection=null;navigate('werkdag');},
+  'open-reflection'(button){
+    workFollowup=false;
+    reflection={kind:button.dataset.kind,date:button.dataset.date??today()};
+    navigate('werkdag');
+  },
+  'close-reflection'(){reflection=null;navigate('werkdag');},
+  'delete-reflection'(){
+    if(!confirm('Deze dagregistratie definitief wissen?'))return;
+    const work=cleanWork(state.work);
+    work.reflections=work.reflections.filter(entry=>reflectionKey(entry)!==reflectionKey(reflection));
+    reflection=null;
+    saveWork(work,'Dagregistratie gewist.');
+    main.scrollTo(0,0);
+  },
   'follow-up-work'(button){
+    reflection=null;
     workId=button.dataset.id;
     workFollowup=true;
     navigate('werkdag');
@@ -733,12 +779,13 @@ const actions={
   import(){document.querySelector('#backup-file').click();},
   async 'clear-registrations'(){
     if(session&&!navigator.onLine)throw new Error('Maak verbinding om ook eerder gesynchroniseerde registraties te wissen.');
-    if(!confirm('Alle checks, notities, herstelmomenten en privéwerkblokken definitief wissen? Eerder gesynchroniseerde registraties worden ook uit de gekoppelde opslag gewist. Je instellingen en meldingen blijven bewaard.'))return;
+    if(!confirm('Alle checks, notities, herstelmomenten, werkblokken en dagregistraties definitief wissen? Eerder gesynchroniseerde registraties worden ook uit de gekoppelde opslag gewist. Je instellingen en meldingen blijven bewaard.'))return;
     await clearRegistrations();
     draft=newDraft();
     activity=null;
     workId=null;
     workFollowup=false;
+    reflection=null;
     sharedAdjustments=[];
     render();
     inform('Registraties gewist. Je instellingen en meldingen zijn bewaard.');
@@ -752,7 +799,7 @@ const actions={
     localStorage.removeItem(scheduleKey);
     reminderDirty=false;
     draft=newDraft();
-    workId=null;workFollowup=false;sharedAdjustments=[];
+    workId=null;workFollowup=false;reflection=null;sharedAdjustments=[];
     activity=null;render();inform('Gegevens gewist.');
   },
   async install(){await installPrompt?.prompt();installPrompt=null;render();},
@@ -815,6 +862,11 @@ main.addEventListener('change',async event=>{
       reminderRefresh();
     }
     if(input.id==='work-block'){workId=input.value;render();}
+    if(input.name==='reflection-date'&&input.validity.valid&&reflection.date!==input.value){
+      reflection.date=input.value;
+      render();
+      main.querySelector('[name="reflection-date"]')?.focus({preventScroll:true});
+    }
     if(input.dataset.shareAdjustment!==undefined){
       sharedAdjustments=[...main.querySelectorAll('[data-share-adjustment]:checked')].map(control=>Number(control.dataset.shareAdjustment));
       render();
@@ -836,7 +888,9 @@ main.addEventListener('change',async event=>{
         const current=cleanWork(state.work);
         const incoming=cleanWork(data.local.work);
         const known=new Set(current.blocks.map(b=>b.id));
-        state.work=cleanWork({blocks:[...current.blocks,...incoming.blocks.filter(b=>!known.has(b.id))],plan:current.plan??incoming.plan});
+        const knownReflections=new Set(current.reflections.map(reflectionKey));
+        state.work=cleanWork({blocks:[...current.blocks,...incoming.blocks.filter(b=>!known.has(b.id))],plan:current.plan??incoming.plan,
+          reflections:[...current.reflections,...incoming.reflections.filter(item=>!knownReflections.has(reflectionKey(item)))]});
       }
       if(['auto','light','dark'].includes(data.local?.theme))state.settings.theme=data.local.theme;
       if(Array.isArray(data.local?.signs)&&data.local.signs.length===3&&data.local.signs.every(group=>Array.isArray(group)&&group.length===3&&group.every(s=>typeof s==='string'&&s.length<=1200)))state.settings.signs=data.local.signs;
@@ -848,6 +902,21 @@ main.addEventListener('submit',async event=>{
   event.preventDefault();
   try{
     const form=new FormData(event.target);
+    if(event.target.id==='day-reflection'&&reflection){
+      const work=cleanWork(state.work);
+      const entry={kind:reflection.kind,date:form.get('reflection-date'),signals:form.getAll('day-signal').map(Number),
+        trajectory:form.get('day-trajectory')===''?null:Number(form.get('day-trajectory')),note:String(form.get('day-note')).trim()};
+      const key=reflectionKey(entry);
+      const replacement=work.reflections.findIndex(item=>reflectionKey(item)===key);
+      if(replacement<0&&work.reflections.length>=5000)throw new Error('Wis een oudere dagregistratie om verder te gaan.');
+      const [valid]=cleanWork({blocks:[],reflections:[entry]}).reflections;
+      if(!valid)throw new Error('Kies wat je merkt of voeg een aantekening toe.');
+      if(replacement<0)work.reflections.unshift(valid);
+      else work.reflections[replacement]=valid;
+      reflection=null;
+      saveWork(work,'Dag op dit toestel opgeslagen.');
+      main.scrollTo(0,0);
+    }
     if(event.target.id==='morning-form'){
       const work=cleanWork(state.work);
       const block=work.blocks.find(item=>item.id===workId);

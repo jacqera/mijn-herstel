@@ -99,7 +99,7 @@ export async function clearRegistrations() {
     const entries=state.entries.filter(entry=>!['check','exercise'].includes(entry.kind));
     const remaining=new Set(entries.map(entry=>entry.id));
     const next={...state,entries,pending:state.pending.filter(id=>remaining.has(id))};
-    if(state.work)next.work={...state.work,blocks:[]};
+    if(state.work)next.work={...state.work,blocks:[],reflections:[]};
     localStorage.setItem(storageKey,JSON.stringify(next));
     state=next;
   } finally {deleting=false;}
