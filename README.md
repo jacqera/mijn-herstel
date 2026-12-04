@@ -38,3 +38,13 @@ De browser legt na toestemming een abonnement vast. Supabase Cron roept iedere m
 - `tests/sync.cjs` controleert de offline wachtrij na opnieuw verbinden en probeert Web Push in Chromium. Gebruik afzonderlijke testactivatiecodes.
 - Installeer voor de browsertests Playwright 1.58.2. Geef desgewenst `CHROMIUM` en `APP_URL` op. Voor backendtests achter een HTTPS-proxy ondersteunt Node 24 `--use-env-proxy`.
 - Verifieer op de echte Samsung installatie, openen zonder netwerk, meldingen na sluiten van de app en weergave op het vergrendelscherm. Android-meldingsinstellingen, batterijbeheer en browserbeleid bepalen mede de aflevering. Een PWA kan het sluiten van de app overbruggen, maar een geforceerde stop van de browser kan meldingen tegenhouden.
+
+
+### Stoplicht en doseren
+
+De samenvatting gebruikt de zwaarste ingevulde kleur. Bij alleen groen en een open gebied blijft de totaalkleur open. Oranje blijft zichtbaar als signaal om iets te wijzigen voordat de belasting verder oploopt. Rood krijgt voorrang wanneer andere gebieden groen of oranje zijn. Bij gelijke kleuren geldt de ingestelde voorkeur. De kleuren komen uit zelfobservatie. De gewichten en grenzen in de app zijn praktische ontwerpregels.
+
+De acties sluiten aan bij signalen herkennen, vroeg aanpassen, taken verdelen en rust vóór uitputting. De gekozen omstandigheden verfijnen de oefening, bijvoorbeeld geluid bij mentale belasting of een pijnlijke houding bij oranje lichamelijk. De gebruiker kan na een oefening de check opnieuw doen.
+
+- [Ergotherapie Nederland, stoplichtmethode](https://ergotherapie.nl/wp-content/uploads/2024/11/Module-5-Behandelen-en-begeleiden.pdf#page=16)
+- [Royal College of Occupational Therapists, managing energy](https://www.rcot.co.uk/learn-about-occupational-therapy/ot-advice/lift-up/energy)

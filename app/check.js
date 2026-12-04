@@ -50,18 +50,45 @@ export function assess(answers, followUp) {
   return {color,reason:values.flatMap((value,index)=>typeof value==='number'?[reasons[index][value]]:[]).join(' · ')};
 }
 
-export const support = [
+const recoveryPlans = [
   [
-    ['Doseer wat je doet','Plan een korte pauze als je nog ruimte hebt.','motion'],
-    ['Geef je spieren even ruimte','Onderbreek je bezigheid en laat je armen en schouders steunen.','shoulders'],
-    ['Verminder de lichamelijke belasting','Leg de activiteit stil en kies een houding met voldoende steun.','pillow']
+    ['Doseer wat je doet','Kies een klein deel van je activiteit en plan vooraf wanneer je pauzeert.','pace-plan'],
+    ['Maak de lichamelijke taak kleiner','Leg materiaal dichterbij, ga zo mogelijk zitten of laat één deel van de taak liggen.','task-dose'],
+    ['Stop de inspanning en zoek steun','Kies een houding waarin je rug of armen kunnen steunen. Check daarna opnieuw wat haalbaar voelt.','supported-rest']
   ],[
-    ['Bouw een kleine schermpauze in','Leg je telefoon even weg en laat je ogen rusten.','screen'],
-    ['Maak het even stiller','Onderbreek je taak en beperk geluid of schermprikkels waar dat kan.','screen'],
-    ['Zoek een plek met minder prikkels','Leg de taak of het gesprek even stil. Geef je aandacht tijd om tot rust te komen.','quiet']
+    ['Kies één taak tegelijk','Rond één klein onderdeel af en bouw een korte pauze in vóór je aandacht afneemt.','pace-plan'],
+    ['Verminder één prikkel','Zet bijvoorbeeld achtergrondgeluid uit of sluit de schermen die je nu niet nodig hebt.','mental-reset'],
+    ['Leg de mentale taak stil','Bewaar eventueel één trefwoord voor later en geef jezelf een moment zonder taak of gesprek.','mental-stop']
   ],[
-    ['Neem een kort moment voor jezelf','Merk rustig op wat je voelt en ga verder als dat passend voelt.','notice'],
-    ['Neem even afstand','Pauzeer het gesprek of de activiteit. Richt je aandacht op iets neutraals in de omgeving.','ground'],
-    ['Onderbreek wat je overspoelt','Stel een belastend gesprek zo mogelijk uit en neem een paar minuten op een rustige plek.','quiet']
+    ['Check je ruimte vóór je verdergaat','Kies wat je in een gesprek of activiteit wilt doen en bepaal wanneer je even afstand neemt.','pace-plan'],
+    ['Neem afstand voordat de spanning oploopt','Gebruik één korte pauzezin en ga even naar een rustigere plek.','conversation-reset'],
+    ['Onderbreek wat je overspoelt','Stel het gesprek of de beslissing uit en zoek zo mogelijk een plek waar je even tot rust kunt komen.','conversation-stop']
   ]
 ];
+
+export function overall(values, preference='max'){
+  const known=values.filter(value=>value!==null);
+  const partial=known.length<values.length;
+  const highest=known.length?Math.max(...known):null;
+  const level=partial&&highest===0?null:highest;
+  const priority=level===null?[]:values.flatMap((value,i)=>value===level?[i]:[]);
+  const preferred=Number(preference);
+  return {level,partial,priority,leading:priority.includes(preferred)?preferred:priority[0]};
+}
+
+export function recoveryPlan(domain,level,conditions=[]){
+  if(domain===0&&level===1&&conditions.includes('Pijn')){
+    return ['Ontlast de pijnlijke houding','Onderbreek de beweging die de pijn versterkt. Verander van houding of laat je rug en armen steunen.','pain-reset'];
+  }
+  if(domain===1&&level>0&&conditions.includes('Geluid en drukte')){
+    return level===2
+      ?['Verlaat de drukte als dat kan','Onderbreek wat je doet en ga naar een stillere plek. Geef jezelf een moment zonder gesprek of scherm.','sound-stop']
+      :['Schakel één geluidsbron uit','Zet bijvoorbeeld de radio uit of ga wat verder van het gesprek zitten. Check of luisteren daarna weer lukt.','sound-reset'];
+  }
+  if(domain===2&&level>0&&conditions.includes('Gesprekken')){
+    return level===2
+      ?['Stel het gesprek uit','Zeg bijvoorbeeld: “Ik kom hier later op terug.” Neem afstand voordat je verder praat.','conversation-stop']
+      :['Onderbreek het gesprek kort','Zeg bijvoorbeeld: “Ik neem even pauze.” Check daarna of je het gesprek wilt hervatten.','conversation-reset'];
+  }
+  return recoveryPlans[domain][level];
+}

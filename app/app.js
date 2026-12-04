@@ -1,4 +1,4 @@
-import {questions,clarification,needsClarification,assess,support} from './check.js';
+import {questions,clarification,needsClarification,assess,overall,recoveryPlan} from './check.js';
 import {domains,colors,tones,signs,contexts,exercises} from './content.js';
 import {state,session,persist,add,connect,sync,api,clearAll,restoreEntries} from './data.js';
 import {vapid} from './config.js';
@@ -69,18 +69,15 @@ function storeSettings(patch){
 function colorChoices(values,action,domain){
   return colors.map((color,i)=>'<button type="button" class="choice '+tones[i]+'" data-action="'+action+'" data-domain="'+domain+'" data-color="'+i+'" aria-pressed="'+(values[domain]===i)+'">'+color+'</button>').join('');
 }
-function checkRows(values,action,showSigns=false){
+function signalDetails(i){
+  return `<details data-sign="${i}"><summary>Mijn signalen per kleur</summary>${colors.map((color,j)=>`<strong>${color}</strong><ul>${settings().signs[i][j].split('\n').filter(Boolean).map(line=>'<li>'+esc(line)+'</li>').join('')}</ul>`).join('')}<small>Groen is je gebruikelijke belastbaarheid.</small></details>`;
+}
+function checkRows(values,action){
   return domains.map((domain,i)=>`<section class="check-row" aria-labelledby="${action}-${i}">
-    <div class="row spread"><h3 id="${action}-${i}">${domain}</h3>
-    ${showSigns?`<details data-sign="${i}"><summary>Signalen</summary>${colors.map((color,j)=>`<strong>${color}</strong><ul>${settings().signs[i][j].split('\n').filter(Boolean).map(line=>'<li>'+esc(line)+'</li>').join('')}</ul>`).join('')}<small>Groen is je gebruikelijke belastbaarheid.</small></details>`:''}</div>
+    <h3 id="${action}-${i}">${domain}</h3>
     <div class="choices" role="group" aria-labelledby="${action}-${i}">${colorChoices(values,action,i)}</div></section>`).join('');
 }
 const lastCheck=()=>state.entries.find(item=>item.kind==='check'&&fmt(dateOf(item))===today());
-function adviceLevel(values){
-  const rule=settings().rule;
-  const known=values.filter(value=>value!==null);
-  return rule==='max'?(known.length?Math.max(...known):null):values[Number(rule)];
-}
 function head(title,subtitle='',label=''){
   return `<div class="lead">${label?'<p class="eyebrow">'+label+'</p>':''}<h1>${title}</h1>${subtitle?'<p class="muted">'+subtitle+'</p>':''}</div>`;
 }
@@ -92,8 +89,24 @@ function routine(level){
 function colorChip(value){
   return `<span class="result-chip ${tones[value]??'unknown'}">${colors[value]??'Open'}</span>`;
 }
-function additionalSupport(values){
-  const known=domains.flatMap((name,i)=>values[i]===null?[]:[{name,level:values[i],suggestion:support[i][values[i]]}]);
+const overallActions=['Haalbaar houden','Op tijd aanpassen','Belasting onderbreken'];
+function overviewList(values){
+  return `<ul class="overview-list">${domains.map((name,i)=>`<li class="zone-${tones[values[i]]??'unknown'}"><strong>${name}</strong>${colorChip(values[i])}</li>`).join('')}</ul>`;
+}
+function overallCard(values,last){
+  const {level,partial,priority}=overall(values);
+  const title=level===null?'Nog geen totaalkleur':overallActions[level];
+  const explanation=level===null?'Vul alle gebieden in om groen te kunnen vaststellen.':
+    level===0?'Alle drie gebieden zijn groen. Plan een pauze vóór je merkt dat het zwaarder wordt.':
+    `${priority.map(i=>domains[i]).join(' en ')} ${priority.length>1?'bepalen':'bepaalt'} wat nu voorrang krijgt.`;
+  return `<section class="overall-card zone-${tones[level]??'unknown'}" aria-label="Totaalbeeld">
+    <div class="row spread"><strong>Totaalbeeld</strong>${colorChip(level)}</div>
+    <h2>${title}</h2><p>${explanation}</p>
+    ${partial&&level!==null?'<small>Op basis van de ingevulde gebieden.</small>':''}
+    ${last?`<small>Laatste check · ${dateTime.format(dateOf(last))}</small>${overviewList(values)}`:''}</section>`;
+}
+function additionalSupport(values,conditions){
+  const known=domains.flatMap((name,i)=>values[i]===null?[]:[{name,level:values[i],suggestion:recoveryPlan(i,values[i],conditions)}]);
   if(known.length<2)return '';
   return `<details class="card support-list"><summary>Ondersteuning per gebied</summary>
     ${known.map(({name,level,suggestion:[title,text,id]})=>`<section class="check-row"><div class="row spread"><h3>${name}</h3>${colorChip(level)}</div>
@@ -102,14 +115,11 @@ function additionalSupport(values){
 function homeCheck(){
   const last=lastCheck();
   const values=last?.payload.values??domains.map(()=>null);
-  const known=values.filter(value=>value!==null);
-  const elevated=values.map((value,i)=>value>0?i:-1).filter(i=>i>=0);
-  const level=adviceLevel(values);
-  const leading=values.indexOf(level);
-  const suggestion=level===null?null:settings().rule==='max'&&elevated.length>1
-    ? ['Neem een rustige onderbreking','Verminder wat je nu doet en kies een plek met weinig prikkels en voldoende steun.','quiet']
-    : support[leading][level];
-  return `<section class="today-hero">
+  const conditions=last?.payload.contexts??[];
+  const {level,leading}=overall(values,settings().rule);
+  const suggestion=level===null?null:recoveryPlan(leading,level,conditions);
+  return `${last?`<div class="last-result">${overallCard(values,last)}${suggestion?`<section class="card advice"><p class="eyebrow">${domains[leading]} · ${colors[level]}</p>
+      <h2>${suggestion[0]}</h2><p>${suggestion[1]}</p><button class="primary" data-action="exercise" data-id="${suggestion[2]}">Open oefening</button></section>`:''}</div>`:''}<section class="today-hero">
     <p class="eyebrow">${headingDate.format(new Date())}</p>
     <h1>Hoe gaat het<br>op dit moment?</h1>
     <p>Sta even stil bij je lichaam, je aandacht en hoe je je voelt.</p>
@@ -117,15 +127,10 @@ function homeCheck(){
     <button class="hero-link" data-action="manual-check">Zelf de kleuren kiezen</button>
     <div class="hero-lines" aria-hidden="true"></div>
   </section>
-  <div class="today-grid">
-    <section class="card overview-card"><div class="row spread"><h2>Laatste check</h2><small>${last?dateTime.format(dateOf(last)):'Vandaag nog geen check'}</small></div>
-    <ul class="overview-list">${domains.map((name,i)=>`<li><strong>${name}</strong>${colorChip(values[i])}</li>`).join('')}</ul></section>
-    ${suggestion?`<section class="card advice"><p class="eyebrow">${elevated.length>1&&settings().rule==='max'?elevated.map(i=>domains[i]).join(' en '):domains[leading]}</p>
-      <h2>${suggestion[0]}</h2><p>${suggestion[1]}</p><button class="primary" data-action="exercise" data-id="${suggestion[2]}">Open oefening</button></section>`:''}
-  </div>
-  ${additionalSupport(values)}
+  ${last?'':`<div class="today-grid"><section class="card overview-card"><div class="row spread"><h2>Laatste check</h2><small>Vandaag nog geen check</small></div>${overviewList(values)}</section></div>`}
+  ${additionalSupport(values,conditions)}
   <section class="card day-card"><label class="field">Soort dag<select id="day-kind">${dayTypes.map((name,i)=>`<option value="${i}"${selected(i,dayType())}>${name}</option>`).join('')}</select></label></section>
-  ${routine(known.length?Math.max(...known):null)}`;
+  ${routine(level)}`;
 }
 function questionnaire(){
   const i=draft.domain;
@@ -137,6 +142,7 @@ function questionnaire(){
   return `<section class="check-stage">
     <p class="eyebrow">Stoplichtcheck · ${i+1} van ${domains.length}</p><h1>${domains[i]}</h1>
     <p class="muted">Vergelijk met wat voor jou gebruikelijk is.</p>
+    ${signalDetails(i)}
     <div class="card question-card">${questions[i].map(([q,labels],j)=>block(q,labels,j,draft.answers[i][j])).join('')}
     ${hasFollowUp?block('Wat past nu het beste bij je?',clarification,3,draft.followUp[i]):''}
     <div class="row check-actions"><button data-action="back-check">${i?'Vorige':'Terug naar Vandaag'}</button>
@@ -148,16 +154,18 @@ function reviewCheck(){
   const evaluated=draft.answers.map((answers,i)=>assess(answers.map(value=>value===3?null:value),needsClarification(answers)&&draft.followUp[i]!==3?draft.followUp[i]:null));
   return `<section class="check-stage"><p class="eyebrow">Stoplichtcheck</p><h1>Jouw kleuren</h1>
     <p class="muted">${draft.stage==='manual'?'Kies per gebied wat het beste bij je past.':'De beoordeling weegt wat je merkt, wat haalbaar is en hoe je belasting verandert. Je kunt elke kleur aanpassen.'}</p>
+    ${overallCard(draft.values)}
     <section class="card review-card">
     ${domains.map((domain,i)=>`<section class="check-row" aria-labelledby="review-${i}"><div class="row spread"><h3 id="review-${i}">${domain}</h3>${colorChip(draft.values[i])}</div>
     ${evaluated[i]?`<p class="muted result-reason">${esc(evaluated[i].reason)}${evaluated[i].color!==draft.values[i]?' · kleur aangepast':''}</p>`:''}
     <div class="choices" role="group" aria-labelledby="review-${i}">${colorChoices(draft.values,'check',i)}</div>
     </section>`).join('')}
     <details id="context" ${draft.expanded?'open':''}><summary>Omstandigheden en notitie <small>(optioneel)</small></summary>
+    <p class="muted">Kies wat meespeelt, zoals pijn, geluid of een gesprek. Zo kan het oefenvoorstel beter aansluiten.</p>
     <div class="row">${contexts.map((item,i)=>`<label class="tag"><input type="checkbox" data-context="${i}"${checked(draft.contexts.includes(item))}> ${item}</label>`).join('')}</div>
     <label class="field">Korte notitie <small>Blijft op dit toestel. Laat namen en andere herkenbare gegevens weg.</small><textarea id="note" maxlength="400">${esc(draft.note)}</textarea></label></details>
     <div class="row check-actions"><button data-action="back-check">${draft.stage==='manual'?'Terug':'Vragen opnieuw bekijken'}</button><button class="primary" data-action="save-check"${draft.values.every(v=>v===null)?' disabled':''}>Check opslaan</button></div></section>
-    <details class="weight-details"><summary>Hoe worden de antwoorden gewogen?</summary><p>Wat nu haalbaar is telt voor 50%, wat je merkt voor 30% en het verloop voor 20%. Bij gemengde antwoorden kan een extra vraag verduidelijken wat haalbaar is. Geef je dan aan dat je nu wilt stoppen en rusten, dan stelt de app rood voor. Als je één signaal- of verloopvraag overslaat, tellen de beschikbare antwoorden naar verhouding mee. Zonder informatie over wat haalbaar is blijft het gebied open.</p></details></section>`;
+    <details class="weight-details"><summary>Hoe worden de antwoorden gewogen?</summary><p>Voor het totaalbeeld telt de zwaarste ingevulde kleur. Groen kan pas als alle drie gebieden groen zijn. Binnen een gebied geldt: wat nu haalbaar is telt voor 50%, wat je merkt voor 30% en het verloop voor 20%. Bij gemengde antwoorden kan een extra vraag verduidelijken wat haalbaar is. Geef je dan aan dat je nu wilt stoppen en rusten, dan stelt de app rood voor. Als je één signaal- of verloopvraag overslaat, tellen de beschikbare antwoorden naar verhouding mee. Zonder informatie over wat haalbaar is blijft het gebied open.</p></details></section>`;
 }
 function renderToday(){
   if(draft.stage==='home')return homeCheck();
@@ -195,20 +203,23 @@ function scale(id,title,value){
 }
 function renderActivity(){
   const [id,title,category,,instructions]=activity.exercise;
+  const instructionsHtml=Array.isArray(instructions)
+    ? '<ol class="exercise-steps">'+instructions.map(step=>'<li>'+esc(step)+'</li>').join('')+'</ol>'
+    : '<p>'+esc(instructions)+'</p>';
   let content='';
   if(activity.phase==='ready'){
-    content=`<p>${instructions}</p><label class="field">Duur in minuten<input id="duration" type="number" min="1" max="120" value="${activity.minutes}"></label>
+    content=`${instructionsHtml}<label class="field">Duur in minuten<input id="duration" type="number" min="1" max="120" value="${activity.minutes}"></label>
       ${id==='walk'?'<div class="row">'+[5,10,15,20].map(n=>`<button data-action="duration" data-min="${n}">${n} min</button>`).join('')+'</div>':''}
       ${scale('before','Spanning vóór',activity.before)}
       <button class="primary wide section-space" data-action="start">Start herstelmoment</button>`;
   } else if(activity.phase==='running'){
-    content=`<div class="timer"><p>${instructions}</p>${id==='breath'?'<div class="breath" id="breath">Adem rustig</div>':''}
+    content=`<div class="timer">${instructionsHtml}${id==='breath'?'<div class="breath" id="breath">Adem rustig</div>':''}
       <div id="clock" class="clock" aria-label="Resterende tijd"></div><button class="wide" data-action="stop">Stop nu</button></div>`;
   } else {
     content=`<p>${activity.stopped?'Voortijdig gestopt.':'Het moment is afgerond.'} ${Math.round(activity.seconds/60*10)/10} min</p>
       ${scale('after','Spanning na',activity.after)}
       <details id="after-colors"${activity.expanded?' open':''}><summary>Stoplichtkleuren na afloop (optioneel)</summary>${checkRows(activity.values,'after-color')}</details>
-      <button class="primary wide section-space" data-action="save-activity">Moment opslaan</button>`;
+      <div class="row section-space"><button class="primary" data-action="save-activity">Moment opslaan</button><button data-action="save-activity" data-recheck="1">Opslaan en opnieuw checken</button></div>`;
   }
   return head(title,'',category)+`<section class="card">${content}</section>
   ${activity.phase==='running'?'':'<button data-action="close-activity">Terug naar oefeningen</button>'}`;
@@ -323,8 +334,8 @@ function renderSettings(){
   const prefs=settings();
   return head('Instellingen','Stel Mijn Herstel in op jouw dag.')+`
   <section class="card"><h2>Weergave en advies</h2><label class="field">Thema<select id="theme"><option value="auto"${selected(prefs.theme,'auto')}>Volg toestel</option><option value="light"${selected(prefs.theme,'light')}>Licht</option><option value="dark"${selected(prefs.theme,'dark')}>Donker</option></select></label>
-  <label class="field">Stoplicht voor het advies<select id="rule"><option value="max"${selected(prefs.rule,'max')}>Zwaarste van de drie</option>${domains.map((name,i)=>`<option value="${i}"${selected(prefs.rule,String(i))}>${name} leidend</option>`).join('')}</select></label>
-  <p class="muted">Oranje weegt zwaarder dan groen en rood het zwaarst. Je kunt ook steeds één stoplicht volgen.</p>
+  <label class="field">Voorkeur bij gelijke kleuren<select id="rule"><option value="max"${selected(prefs.rule,'max')}>Geen voorkeur</option>${domains.map((name,i)=>`<option value="${i}"${selected(prefs.rule,String(i))}>${name} eerst</option>`).join('')}</select></label>
+  <p class="muted">De zwaarste kleur bepaalt het totaalbeeld. Bij gelijke kleuren kun je kiezen welk gebied als eerste ondersteuning krijgt.</p>
   <details><summary>Stoplichtsignalen aanpassen</summary><form id="signals-form">${domains.map((domain,i)=>`<fieldset><legend>${domain}</legend>${colors.map((color,j)=>`<label class="field">${color}<textarea name="sign-${i}-${j}" maxlength="1200">${esc(prefs.signs[i][j])}</textarea></label>`).join('')}</fieldset>`).join('')}<button>Signalen opslaan</button></form></details></section>
   <section class="card"><h2>Weekindeling</h2><div class="row">${[1,2,3,4,5,6,0].map(i=>`<label class="tag"><input type="checkbox" data-work="${i}"${checked(prefs.work.includes(i))}> ${days[i]}</label>`).join('')}</div>
   <label class="tag section-space"><input id="recover" type="checkbox"${checked(prefs.recover)}> Vrije dag direct na werk als hersteldag</label></section>
@@ -510,10 +521,16 @@ const actions={
   },
   stop(){finish(true);},
   'close-activity'(){activity=null;render();},
-  'save-activity'(){
+  'save-activity'(button){
     const {exercise,seconds,before,after,values,startColors,stopped,day}=activity;
     add('exercise',{exercise:exercise[0],title:exercise[1],seconds,before,after,values,startColors,stopped,day});
-    activity=null;render();synchronize();inform('Herstelmoment opgeslagen.');
+    activity=null;
+    if(button.dataset.recheck){
+      draft=newDraft();
+      draft.stage='questions';
+      navigate('vandaag');
+    }else render();
+    synchronize();inform('Herstelmoment opgeslagen.');
   },
   range(button){range=button.dataset.id;render();},
   pdf(){exportReport('pdf');},
