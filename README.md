@@ -11,7 +11,7 @@ Nederlandstalige, installeerbare PWA voor drie stoplichten, oefeningen en zelfob
 
 ## Gebruikersstromen
 
-1. **Vandaag**: kies per onderdeel een kleur. Voeg optioneel omstandigheden of een lokale notitie toe. Sla op en krijg één advies op basis van de zwaarste kleur of het ingestelde stoplicht.
+1. **Vandaag**: kies per onderdeel een kleur. Voeg optioneel omstandigheden of een lokale notitie toe. Sla op en bekijk één advies op basis van de zwaarste kleur of het ingestelde stoplicht.
 2. **Herstel**: kies een oefening, stel duur en beginspanning in, start, stop desgewenst eerder en registreer eindspanning. Eindkleuren zijn optioneel. Het programma wijzigt met de actuele kleur en het soort dag.
 3. **Inzicht**: bekijk de laatste dag, zeven dagen of dertig dagen. Een dag zonder checks heeft geen kleur. Kies een aparte exportperiode en zet optioneel de notities aan. PDF loopt via de afdrukfunctie van het toestel, CSV en JSON worden lokaal gemaakt.
 4. **Instellingen**: pas stoplichtsignalen en werkdagen aan. Een datum kan op Vandaag apart worden gemarkeerd. Synchronisatie en meldingen worden pas actief na instelling.
@@ -28,12 +28,13 @@ Een code kan maar één keer worden gebruikt. De browsersessie blijft op dat toe
 
 De browser legt na toestemming een abonnement vast. Supabase Cron roept iedere minuut een geauthenticeerde Edge Function aan. Het schema gebruikt de tijdzone van het toestel en houdt rekening met werk-, vrije en hersteldagen, het tijdvenster, pauzeren en uitstellen. De server verstuurt per gepland slot maximaal één melding. Een service worker toont op Android een algemene tekst. Dagelijkse ondersteuning kan als afzonderlijk herstelmoment worden ingepland. De frontend heeft geen achtergrondtimer nodig voor herinneringen.
 
-`supabase/schema.sql`, `supabase/account.sql` en `supabase/cron.sql` leggen de inrichting vast. De Edge Functions staan in `supabase/functions/`. Gebruik Supabase Vault voor de VAPID- en Cron-geheimen. Plaats uitsluitend een hash van een willekeurige activeringscode in `herstel_activation`. Houd de projectspecifieke originlijst van beide functies bij als een domein wijzigt. De domeinen voor pushbestemmingen zijn beperkt tot de toegestane aanbieders. Chrome voor Android gebruikt FCM.
+`supabase/schema.sql`, `supabase/account.sql`, `supabase/network-access.sql`, `supabase/authorized-accounts.sql` en `supabase/cron.sql` leggen de inrichting vast. De Edge Functions staan in `supabase/functions/`. Gebruik Supabase Vault voor de VAPID- en Cron-geheimen. Plaats uitsluitend een hash van een willekeurige activeringscode in `herstel_activation`. Houd de projectspecifieke originlijst van beide functies bij als een domein wijzigt. De domeinen voor pushbestemmingen zijn beperkt tot de toegestane aanbieders. Chrome voor Android gebruikt FCM.
 
 ## Acceptatie en controles
 
 - `tests/smoke.cjs` test de mobiele viewport, drie stoplichten, advies, stoppen, meting, inzichten, export, wissen, back-up terugzetten en offline herladen en registreren.
 - `tests/backend.mjs` test de live database met twee wegwerpaccounts, inclusief eigenaarstoegang, geweigerde toegang, accountwissen en afscherming van notities en geheimen.
+- `tests/push-worker.cjs` controleert met een gesimuleerd push-event of de service worker een neutrale systeemmelding toont.
 - `tests/sync.cjs` controleert de offline wachtrij na opnieuw verbinden en probeert Web Push in Chromium. Gebruik afzonderlijke testactivatiecodes.
 - Installeer voor de browsertests Playwright 1.58.2. Geef desgewenst `CHROMIUM` en `APP_URL` op. Voor backendtests achter een HTTPS-proxy ondersteunt Node 24 `--use-env-proxy`.
 - Verifieer op de echte Samsung installatie, openen zonder netwerk, meldingen na sluiten van de app en weergave op het vergrendelscherm. Android-meldingsinstellingen, batterijbeheer en browserbeleid bepalen mede de aflevering. Een PWA kan het sluiten van de app overbruggen, maar een geforceerde stop van de browser kan meldingen tegenhouden.

@@ -339,7 +339,10 @@ async function setPush(patch,enable=false){
   const worker=await navigator.serviceWorker.ready;
   let sub=await worker.pushManager.getSubscription();
   if(next.enabled){
-    sub??=await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushKey()});
+    if(!sub){
+      try {sub=await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushKey()});}
+      catch {throw new Error('Je browser kon het pushabonnement niet aanmaken. Controleer of meldingen voor deze site zijn toegestaan.');}
+    }
     const schedule={...next,tz:Intl.DateTimeFormat().resolvedOptions().timeZone,workdays:prefs.work,recover:prefs.recover,overrides:prefs.overrides};
     await api('/rest/v1/herstel_push?on_conflict=user_id,endpoint',{
       method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:{endpoint:sub.endpoint,subscription:sub.toJSON(),schedule}

@@ -60,7 +60,7 @@ Deno.serve(async req=>{
   if(!scheduled){
     const token=req.headers.get('authorization')?.replace(/^Bearer /i,'')??'';
     const {data:{user}}=await db.auth.getUser(token);
-    if(!user?.email?.endsWith('@mijn-herstel.invalid'))return reply(401,{message:'Sessie verlopen.'});
+    if(user?.app_metadata?.mijn_herstel!==true)return reply(401,{message:'Sessie verlopen.'});
     userId=user.id;
   }
   const {data:secrets}=await db.rpc('herstel_push_secrets');

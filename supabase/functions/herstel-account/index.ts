@@ -17,7 +17,7 @@ Deno.serve(async req=>{
     if(body.action==='delete'){
       const token=req.headers.get('authorization')?.replace(/^Bearer /i,'')??'';
       const {data:{user}}=await admin.auth.getUser(token);
-      if(!user?.email?.endsWith('@mijn-herstel.invalid'))return reply(401,{message:'Sessie verlopen.'});
+      if(user?.app_metadata?.mijn_herstel!==true)return reply(401,{message:'Sessie verlopen.'});
       const {error}=await admin.auth.admin.deleteUser(user.id);
       if(error)return reply(503,{message:'Wissen is nog niet gelukt.'});
       return reply(200,{deleted:true});
@@ -29,7 +29,7 @@ Deno.serve(async req=>{
     if(!claim)return reply(403,{message:'De activatiecode is ongeldig of al gebruikt.'});
     const email=crypto.randomUUID()+'@mijn-herstel.invalid';
     const password=crypto.randomUUID()+crypto.randomUUID();
-    const {data:{user},error}=await admin.auth.admin.createUser({email,password,email_confirm:true});
+    const {data:{user},error}=await admin.auth.admin.createUser({email,password,email_confirm:true,app_metadata:{mijn_herstel:true}});
     if(error||!user){
       await admin.from('herstel_activation').update({claimed_at:null}).eq('digest',digest);
       return reply(503,{message:'Activeren is tijdelijk niet mogelijk.'});
